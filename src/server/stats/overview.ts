@@ -436,8 +436,12 @@ function upcomingToday(
 				!outcomeOf(t.status, "open"),
 		);
 
-	// Option names and colors from the field definitions; failing that, as
-	// stored with any task that has the option.
+	// Options by id from the field definitions: an option's position (what a
+	// task's value holds) shifts when one is added before it, without ClickUp
+	// marking the tasks updated, so stored positions can be stale.
+	const optionsById = new Map<string, FieldOption>();
+	// Older rows without an id: by position, from the field definitions;
+	// failing that, as stored with any task that has the option.
 	const knownOptions = new Map<string, FieldOption>();
 	for (const r of db.all<{ key: string; option: string }>(
 		sql`select distinct json_extract(f.value, '$.id') || ':' || json_extract(f.value, '$.value') as key, json_extract(f.value, '$.option') as option from ${tasks}, json_each(${tasks.customFields}) f where lower(json_extract(f.value, '$.name')) = ${TIME_OF_DAY} and json_extract(f.value, '$.option') is not null`,
@@ -445,7 +449,10 @@ function upcomingToday(
 		knownOptions.set(r.key, JSON.parse(r.option));
 	}
 	for (const f of db.select().from(customFields).all()) {
-		for (const o of f.options) knownOptions.set(`${f.id}:${o.order}`, o);
+		for (const o of f.options) {
+			knownOptions.set(`${f.id}:${o.order}`, o);
+			if (o.id) optionsById.set(`${f.id}:${o.id}`, o);
+		}
 	}
 
 	// Meetings get their own icon. Matched by the task type's name, like Time
@@ -468,10 +475,17 @@ function upcomingToday(
 			const field = t.customFields.find(
 				(f) => f.name.toLowerCase() === TIME_OF_DAY,
 			);
-			const order = typeof field?.value === "number" ? field.value : null;
-			const option = field
-				? (knownOptions.get(`${field.id}:${field.value}`) ?? field.option)
+			const stored = field?.option?.id
+				? optionsById.get(`${field.id}:${field.option.id}`)
 				: undefined;
+			const option = field
+				? (stored ??
+					knownOptions.get(`${field.id}:${field.value}`) ??
+					field.option)
+				: undefined;
+			const order =
+				stored?.order ??
+				(typeof field?.value === "number" ? field.value : null);
 			return {
 				id: t.id,
 				name: t.name,
