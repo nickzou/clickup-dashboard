@@ -1,6 +1,5 @@
 import "@tanstack/react-start/server-only";
 import { and, asc, eq, gte, sql } from "drizzle-orm";
-import { alias } from "drizzle-orm/sqlite-core";
 import { getDb } from "./db/client";
 import { customFields, folders, lists, spaces } from "./db/schema";
 
@@ -25,9 +24,6 @@ export function timeOfDayField(teamId: string | null) {
 	return options.length ? { id: field.id, options } : null;
 }
 
-const otherLists = alias(lists, "other_lists");
-const otherSpaces = alias(spaces, "other_spaces");
-
 // Every open list, by space then folder: where a task can be filed or moved.
 export function openLists() {
 	return getDb()
@@ -50,7 +46,8 @@ export function openLists() {
 				// than its workspace's latest stamp was deleted in ClickUp.
 				gte(
 					lists.syncedAt,
-					sql`(select max(${otherLists.syncedAt}) from ${otherLists} join ${otherSpaces} on ${otherSpaces.id} = ${otherLists.spaceId} where ${otherLists.archived} = 0 and ${otherSpaces.teamId} is ${spaces.teamId})`,
+					// Plain SQL: Drizzle doesn't declare an alias used in sql``.
+					sql`(select max(ol.synced_at) from lists ol join spaces os on os.id = ol.space_id where ol.archived = 0 and os.team_id is ${spaces.teamId})`,
 				),
 			),
 		)
