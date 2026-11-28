@@ -37,14 +37,16 @@ const STATUS_OUTCOMES: Record<string, Outcome> = {
 	"social skipped": "excluded",
 };
 
-// Open statuses where the next step is someone else's: waiting on feedback,
-// a delivery, a blocker. Moving these isn't putting them off, and they don't
-// count toward what's due today.
+// Open statuses where the next step is someone else's or a routine: waiting
+// on feedback, a delivery, a blocker, a checkout. Moving these isn't putting
+// them off, and they don't count toward what's due today.
 const WAITING = new Set([
 	"waiting for feedback",
 	"watching",
 	"roadblocked",
 	"scheduled for delivery",
+	// Picked out; nothing left until the next checkout.
+	"in cart",
 ]);
 
 export function isWaiting(status: string): boolean {
