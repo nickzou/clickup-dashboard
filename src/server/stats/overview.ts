@@ -233,12 +233,8 @@ export function getOverviewStats(
 		.from(tasks)
 		.where(and(scope, notInArray(tasks.statusType, DONE_TYPES)))
 		.all();
-	// Waiting on someone else isn't overdue work; the Waiting card tracks it.
-	const overdueRows = open.filter(
-		(t): t is typeof t & { due: number } =>
-			!isWaiting(t.status) && t.due !== null && dayKey(t.due, tz) < today,
-	);
-	const overdue = overdueRows.length;
+	const overdueList = overdueTasks(db, scope, tz, today, now);
+	const overdue = overdueList.length;
 
 	// Tasks due today and how many are done (completed or partial, early
 	// counts). Excluded outcomes (skipped, no action needed) drop out.
@@ -378,19 +374,7 @@ export function getOverviewStats(
 		outcomes,
 		heatmap,
 		bySpace,
-		// The longest overdue first. The tile lists the first few, its dialog
-		// all of them.
-		overdueTasks: overdueRows
-			.sort((a, b) => a.due - b.due || a.name.localeCompare(b.name))
-			.map((t) => ({
-				id: t.id,
-				name: t.name,
-				url: t.url,
-				status: t.status,
-				statusColor: t.statusColor,
-				list: listNames.get(t.listId) ?? "Unknown list",
-				due: dayKey(t.due, tz),
-			})),
+		overdueTasks: overdueList,
 		waiting: waitingTasks(db, open, listNames, tz),
 		upcoming: upcomingToday(db, scope, tz, today, now),
 		spaces: [...spaceNames]
@@ -414,20 +398,10 @@ function upcomingToday(
 ) {
 	const rows = db
 		.select({
-			id: tasks.id,
-			name: tasks.name,
-			url: tasks.url,
-			status: tasks.status,
-			statusColor: tasks.statusColor,
+			...rowColumns,
 			due: tasks.dueDate,
 			start: tasks.startDate,
 			customFields: tasks.customFields,
-			typeId: tasks.customItemId,
-			teamId: tasks.teamId,
-			listId: tasks.listId,
-			listName: lists.name,
-			spaceName: spaces.name,
-			spaceColor: spaces.color,
 		})
 		.from(tasks)
 		.leftJoin(lists, eq(lists.id, tasks.listId))
@@ -468,20 +442,7 @@ function upcomingToday(
 		}
 	}
 
-	// Meetings get their own icon. Matched by the task type's name, like Time
-	// of Day, within the task's workspace: type ids repeat across them.
-	const meetingTypes = new Set(
-		db
-			.select({
-				teamId: taskTypes.teamId,
-				id: taskTypes.id,
-				name: taskTypes.name,
-			})
-			.from(taskTypes)
-			.all()
-			.filter((t) => t.name.toLowerCase() === "meeting")
-			.map((t) => `${t.teamId}:${t.id}`),
-	);
+	const isMeeting = meetingCheck(db);
 
 	return rows
 		.map((t) => {
@@ -506,13 +467,8 @@ function upcomingToday(
 				status: t.status,
 				statusColor: t.statusColor,
 				listId: t.listId,
-				// The kind of work: its list, in its space's color. Null until
-				// a sync has seen the list.
-				category: t.listName
-					? { list: t.listName, space: t.spaceName, color: t.spaceColor }
-					: null,
-				meeting:
-					t.typeId !== null && meetingTypes.has(`${t.teamId}:${t.typeId}`),
+				category: categoryOf(t),
+				meeting: isMeeting(t),
 				timeOfDay:
 					order === null
 						? null
@@ -536,6 +492,95 @@ function upcomingToday(
 				a.name.localeCompare(b.name),
 		)
 		.map(({ start, due, ...t }) => t);
+}
+
+// The fields every task row needs (see TaskRow): what it is, its status, and
+// its list for the status menu and category pill.
+const rowColumns = {
+	id: tasks.id,
+	name: tasks.name,
+	url: tasks.url,
+	status: tasks.status,
+	statusColor: tasks.statusColor,
+	listId: tasks.listId,
+	typeId: tasks.customItemId,
+	teamId: tasks.teamId,
+	listName: lists.name,
+	spaceName: spaces.name,
+	spaceColor: spaces.color,
+};
+
+// The kind of work: its list, in its space's color. Null until a sync has
+// seen the list.
+function categoryOf(t: {
+	listName: string | null;
+	spaceName: string | null;
+	spaceColor: string | null;
+}) {
+	return t.listName
+		? { list: t.listName, space: t.spaceName, color: t.spaceColor }
+		: null;
+}
+
+// Meetings get their own icon. Matched by the task type's name, like Time of
+// Day, within the task's workspace: type ids repeat across them.
+function meetingCheck(db: Db) {
+	const types = new Set(
+		db
+			.select({
+				teamId: taskTypes.teamId,
+				id: taskTypes.id,
+				name: taskTypes.name,
+			})
+			.from(taskTypes)
+			.all()
+			.filter((t) => t.name.toLowerCase() === "meeting")
+			.map((t) => `${t.teamId}:${t.id}`),
+	);
+	return (t: { typeId: number | null; teamId: string | null }) =>
+		t.typeId !== null && types.has(`${t.teamId}:${t.typeId}`);
+}
+
+// Open tasks due before today, the longest overdue first. Waiting on someone
+// else isn't overdue work; the Waiting card tracks it.
+function overdueTasks(
+	db: Db,
+	scope: ReturnType<typeof and>,
+	tz: string,
+	today: string,
+	now: number,
+) {
+	const isMeeting = meetingCheck(db);
+	return db
+		.select({ ...rowColumns, due: tasks.dueDate })
+		.from(tasks)
+		.leftJoin(lists, eq(lists.id, tasks.listId))
+		.leftJoin(spaces, eq(spaces.id, tasks.spaceId))
+		.where(
+			and(
+				scope,
+				notInArray(tasks.statusType, DONE_TYPES),
+				// A day ahead covers any time zone; filtered by day below.
+				lte(tasks.dueDate, now + DAY_MS),
+			),
+		)
+		.all()
+		.filter(
+			(t): t is typeof t & { due: number } =>
+				t.due !== null && dayKey(t.due, tz) < today && !isWaiting(t.status),
+		)
+		.sort((a, b) => a.due - b.due || a.name.localeCompare(b.name))
+		.map((t) => ({
+			id: t.id,
+			name: t.name,
+			url: t.url,
+			status: t.status,
+			statusColor: t.statusColor,
+			listId: t.listId,
+			category: categoryOf(t),
+			meeting: isMeeting(t),
+			due: dayKey(t.due, tz),
+		}));
 }
 
 // Start to due when both have a time, else whichever has one.
