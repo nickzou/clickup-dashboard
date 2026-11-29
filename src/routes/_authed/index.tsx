@@ -5,9 +5,9 @@ import { EmptyState } from "#/components/empty-state";
 import { CompletionsChart } from "#/components/overview/completions-chart";
 import { OverviewFilters } from "#/components/overview/filters";
 import { Heatmap } from "#/components/overview/heatmap";
-import { KpiFooterStat, KpiTile } from "#/components/overview/kpi-tile";
+import { KpiTile } from "#/components/overview/kpi-tile";
 import { OutcomeBreakdown } from "#/components/overview/outcome-breakdown";
-import { OverdueList } from "#/components/overview/overdue-list";
+import { OverdueFooter } from "#/components/overview/overdue-list";
 import { SpaceBreakdown } from "#/components/overview/space-breakdown";
 import { UpcomingList } from "#/components/overview/upcoming-list";
 import { WaitingList } from "#/components/overview/waiting-list";
@@ -93,15 +93,7 @@ function OverviewPage() {
 							: `${Math.round(kpis.completionRate * 100)}% of resolved tasks done`
 					}
 					footer={
-						<div className="grid grid-cols-1 gap-3">
-							<KpiFooterStat
-								label="Overdue"
-								value={kpis.overdue.toLocaleString()}
-								detail="Open, past due, not waiting on others"
-								tone={kpis.overdue > 0 ? "critical" : undefined}
-							/>
-							<OverdueList tasks={data.overdueTasks} today={data.today} />
-						</div>
+						<OverdueFooter tasks={data.overdueTasks} today={data.today} />
 					}
 				/>
 				{/* Last from tablet up (full width under the two tiles there, the

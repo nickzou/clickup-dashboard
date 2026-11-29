@@ -36,8 +36,6 @@ import { RANGES, type RangeDef, type RangeKey } from "./ranges";
 
 const DONE_TYPES = ["done", "closed"];
 const HEATMAP_WEEKS = 53;
-// Overdue tasks listed under the Completed tile.
-const OVERDUE_SHOWN = 3;
 const DAY_MS = 24 * 60 * 60 * 1000;
 
 type OutcomeCounts = {
@@ -380,10 +378,10 @@ export function getOverviewStats(
 		outcomes,
 		heatmap,
 		bySpace,
-		// The longest overdue first; the tile shows the full count.
+		// The longest overdue first. The tile lists the first few, its dialog
+		// all of them.
 		overdueTasks: overdueRows
 			.sort((a, b) => a.due - b.due || a.name.localeCompare(b.name))
-			.slice(0, OVERDUE_SHOWN)
 			.map((t) => ({
 				id: t.id,
 				name: t.name,

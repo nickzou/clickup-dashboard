@@ -10,19 +10,30 @@ import {
 import { cn } from "#/lib/utils";
 
 // A small labeled count for a tile's footer, red when it needs attention.
+// With onClick, the whole row is a button, e.g. to open the full list.
 export function KpiFooterStat({
 	label,
 	value,
 	detail,
 	tone,
+	onClick,
 }: {
 	label: string;
 	value: string;
 	detail?: string;
 	tone?: "critical";
+	onClick?: () => void;
 }) {
+	const Row = onClick ? "button" : "div";
 	return (
-		<div className="flex items-center justify-between gap-2 text-sm">
+		<Row
+			{...(onClick && { type: "button", onClick })}
+			className={cn(
+				"flex w-full items-center justify-between gap-2 text-left text-sm",
+				onClick &&
+					"-m-1.5 w-[calc(100%+0.75rem)] cursor-pointer rounded-md p-1.5 hover:bg-accent focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-hidden",
+			)}
+		>
 			<div className="grid min-w-0">
 				<span className="font-medium">{label}</span>
 				{detail && (
@@ -37,7 +48,7 @@ export function KpiFooterStat({
 			>
 				{value}
 			</span>
-		</div>
+		</Row>
 	);
 }
 
