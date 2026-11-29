@@ -21,12 +21,13 @@ const STATUS_OUTCOMES: Record<string, Outcome> = {
 	// Resolved without doing it: lowers the completion rate.
 	"did not complete": "notDone",
 	"did not do": "notDone",
-	"did not purchase": "notDone",
 	"missed it": "notDone",
 	cancelled: "notDone",
 
 	// Neither credit nor fault: ignored by every stat.
 	"no action required": "excluded",
+	// Deciding against a purchase is fine.
+	"did not purchase": "excluded",
 	archived: "excluded",
 	parked: "excluded",
 	"hold on": "excluded",

@@ -599,6 +599,10 @@ function waitingTasks(
 		);
 }
 
+// Lists where moving a task's date is neither credit nor fault: holding off
+// on a purchase is fine, and buying it later still scores.
+const DEFERRABLE_LISTS = ["scheduled expenditures"];
+
 // A task put off: moved from its due day to a later one, on or after that
 // day, without being finished. One per task and due day, however many moves.
 // Not counted:
@@ -607,8 +611,17 @@ function waitingTasks(
 //   task's copy, which may start on the original's date
 // - tasks moved back and finished on the original due day anyway
 // - tasks waiting on someone else when moved (see isWaiting)
+// - purchases (see DEFERRABLE_LISTS)
 // Due-date changes are only known from when the sync started recording them.
 function putOffEvents(db: Db, scope: ReturnType<typeof and>, tz: string) {
+	const deferrable = new Set(
+		db
+			.select({ id: lists.id })
+			.from(lists)
+			.where(inArray(sql`lower(${lists.name})`, DEFERRABLE_LISTS))
+			.all()
+			.map((l) => l.id),
+	);
 	const rows = db
 		.select({
 			taskId: taskDueChanges.taskId,
@@ -646,6 +659,7 @@ function putOffEvents(db: Db, scope: ReturnType<typeof and>, tz: string) {
 		if (dayKey(r.newDue, tz) <= day || movedOn < day) continue;
 		if (dayKey(r.created, tz) === movedOn) continue;
 		if (isWaiting(r.statusThen ?? r.status)) continue;
+		if (deferrable.has(r.listId)) continue;
 		if (
 			r.markedAt !== null &&
 			outcomeOf(r.status, r.statusType) &&
