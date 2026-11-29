@@ -22,13 +22,17 @@ export function OverviewFilters({
 	onChange: (next: { range?: RangeKey; space?: string | undefined }) => void;
 }) {
 	return (
-		<div className="flex flex-wrap items-center gap-2">
+		// On phones the two menus split one row evenly.
+		<div className="grid grid-cols-2 gap-2 md:flex md:flex-wrap md:items-center">
 			{/* The ranges don't fit a phone's width as buttons; use a menu there. */}
 			<Select
 				value={range}
 				onValueChange={(v) => onChange({ range: v as RangeKey })}
 			>
-				<SelectTrigger className="w-36 md:hidden" aria-label="Time range">
+				<SelectTrigger
+					className="w-full min-w-0 md:hidden"
+					aria-label="Time range"
+				>
 					<SelectValue />
 				</SelectTrigger>
 				<SelectContent>
@@ -57,7 +61,7 @@ export function OverviewFilters({
 				value={space ?? ALL}
 				onValueChange={(v) => onChange({ space: v === ALL ? undefined : v })}
 			>
-				<SelectTrigger className="w-48" aria-label="Space">
+				<SelectTrigger className="w-full min-w-0 md:w-48" aria-label="Space">
 					<SelectValue />
 				</SelectTrigger>
 				<SelectContent>
