@@ -27,5 +27,9 @@ export const formatShortDay = (key: string) => short.format(parse(key));
 export const formatLongDay = (key: string) => long.format(parse(key));
 export const formatMonth = (key: string) => month.format(parse(key));
 
+// Whole days from one day key to another; negative when `to` is earlier.
+export const daysBetween = (from: string, to: string) =>
+	Math.round((parse(to).getTime() - parse(from).getTime()) / 86_400_000);
+
 export const plural = (n: number, word: string) =>
 	`${n.toLocaleString()} ${word}${n === 1 ? "" : "s"}`;

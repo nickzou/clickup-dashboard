@@ -1,5 +1,5 @@
 import { ExternalLink } from "lucide-react";
-import { formatShortDay, plural } from "#/lib/format";
+import { daysBetween, formatShortDay, plural } from "#/lib/format";
 import { cn } from "#/lib/utils";
 
 type WaitingTask = {
@@ -124,12 +124,5 @@ function CheckIn({ day, today }: { day: string | null; today: string }) {
 						? "Tomorrow"
 						: formatShortDay(day)}
 		</span>
-	);
-}
-
-function daysBetween(from: string, to: string) {
-	return Math.round(
-		(Date.parse(`${to}T00:00:00Z`) - Date.parse(`${from}T00:00:00Z`)) /
-			86_400_000,
 	);
 }

@@ -36,6 +36,8 @@ import { RANGES, type RangeDef, type RangeKey } from "./ranges";
 
 const DONE_TYPES = ["done", "closed"];
 const HEATMAP_WEEKS = 53;
+// Overdue tasks listed under the Completed tile.
+const OVERDUE_SHOWN = 3;
 const DAY_MS = 24 * 60 * 60 * 1000;
 
 type OutcomeCounts = {
@@ -234,11 +236,11 @@ export function getOverviewStats(
 		.where(and(scope, notInArray(tasks.statusType, DONE_TYPES)))
 		.all();
 	// Waiting on someone else isn't overdue work; the Waiting card tracks it.
-	let overdue = 0;
-	for (const t of open) {
-		if (isWaiting(t.status)) continue;
-		if (t.due !== null && dayKey(t.due, tz) < today) overdue++;
-	}
+	const overdueRows = open.filter(
+		(t): t is typeof t & { due: number } =>
+			!isWaiting(t.status) && t.due !== null && dayKey(t.due, tz) < today,
+	);
+	const overdue = overdueRows.length;
 
 	// Tasks due today and how many are done (completed or partial, early
 	// counts). Excluded outcomes (skipped, no action needed) drop out.
@@ -378,6 +380,19 @@ export function getOverviewStats(
 		outcomes,
 		heatmap,
 		bySpace,
+		// The longest overdue first; the tile shows the full count.
+		overdueTasks: overdueRows
+			.sort((a, b) => a.due - b.due || a.name.localeCompare(b.name))
+			.slice(0, OVERDUE_SHOWN)
+			.map((t) => ({
+				id: t.id,
+				name: t.name,
+				url: t.url,
+				status: t.status,
+				statusColor: t.statusColor,
+				list: listNames.get(t.listId) ?? "Unknown list",
+				due: dayKey(t.due, tz),
+			})),
 		waiting: waitingTasks(db, open, listNames, tz),
 		upcoming: upcomingToday(db, scope, tz, today, now),
 		spaces: [...spaceNames]
