@@ -102,7 +102,10 @@ export function getOverviewStats(
 	const now = Date.now();
 	const today = dayKey(now, tz);
 	const def: RangeDef = RANGES[range];
-	const { from, prevFrom, prevTo } = def.bounds(today);
+	const bounds = def.bounds(today);
+	const { from, prevFrom, prevTo } = bounds;
+	// The range's last day: today, unless it ended earlier (Last week).
+	const to = bounds.to ?? today;
 	const { bucket } = def;
 
 	// Unprocessed captures in the Inbox space count toward nothing.
@@ -149,7 +152,7 @@ export function getOverviewStats(
 		const outcome = outcomeOf(c.status, c.statusType);
 		if (!outcome) continue;
 		const key = completionDay(c.markedAt, c.due, tz);
-		const inRange = key >= from && key <= today;
+		const inRange = key >= from && key <= to;
 		if (inRange) outcomes[outcome]++;
 		if (outcome === "excluded") continue;
 		const points = POINTS[outcome];
@@ -179,7 +182,7 @@ export function getOverviewStats(
 	// the task was due.
 	const putOffs = putOffEvents(db, scope, tz);
 	for (const p of putOffs) {
-		if (p.day < from || p.day > today) continue;
+		if (p.day < from || p.day > to) continue;
 		outcomes.putOff++;
 		resolvedInRange++;
 		const day = perDayOutcome.get(p.day) ?? emptyOutcomeCounts();
@@ -187,7 +190,7 @@ export function getOverviewStats(
 		perDayOutcome.set(p.day, day);
 	}
 
-	const rangeDays = dayRange(from, today);
+	const rangeDays = dayRange(from, to);
 	const completed = rangeDays.reduce((n, k) => n + (perDay.get(k) ?? 0), 0);
 	const completionRate =
 		resolvedInRange > 0 ? completed / resolvedInRange : null;

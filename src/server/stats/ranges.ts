@@ -10,8 +10,15 @@ export type RangeDef = {
 	prevText: string | ((today: string) => string);
 	// The Completions chart: by space (today), per day, or per week.
 	bucket: "space" | "day" | "week";
-	// First day of the range and the comparison period, given today's key.
-	bounds: (today: string) => { from: string; prevFrom: string; prevTo: string };
+	// First (and, for a range that ended before today, last) day of the range
+	// and the comparison period, given today's key. Ranges end today unless
+	// they say otherwise.
+	bounds: (today: string) => {
+		from: string;
+		to?: string;
+		prevFrom: string;
+		prevTo: string;
+	};
 };
 
 // The last `n` days including today, compared with the `n` days before.
@@ -51,6 +58,23 @@ export const RANGES = {
 				from,
 				prevFrom: addDays(from, -7),
 				prevTo: addDays(today, -7),
+			};
+		},
+	},
+	// The whole previous week, Sunday to Saturday, compared with the whole
+	// week before it.
+	lastWeek: {
+		label: "Last week",
+		text: "last week",
+		prevText: "the week before",
+		bucket: "day",
+		bounds: (today) => {
+			const from = addDays(weekStart(today), -7);
+			return {
+				from,
+				to: addDays(from, 6),
+				prevFrom: addDays(from, -7),
+				prevTo: addDays(from, -1),
 			};
 		},
 	},
