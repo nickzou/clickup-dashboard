@@ -128,7 +128,7 @@ function BarRow({
 					{row.due && (
 						<span className="text-xs text-muted-foreground tabular-nums">
 							{row.due.total > 0
-								? `${row.due.done}/${row.due.total} due`
+								? `${row.due.done}/${row.due.total} due · ${Math.round((row.due.done / row.due.total) * 100)}%`
 								: "nothing due today"}
 							{row.due.waiting > 0 && ` · ${row.due.waiting} waiting`}
 						</span>

@@ -3,6 +3,8 @@ import {
 	BarChart,
 	type BarShapeProps,
 	CartesianGrid,
+	LabelList,
+	type LabelProps,
 	Rectangle,
 	XAxis,
 	YAxis,
@@ -40,6 +42,20 @@ function topOf(p: Point) {
 	return [...STACK].reverse().find((k) => p[k] > 0);
 }
 
+const total = (p: Point) => STACK.reduce((n, k) => n + p[k], 0);
+
+// The bar's completion rate, the Completed tile's: points (completed 1,
+// partial ½) over every resolved task. Null for an empty bar.
+function rateOf(p: Point) {
+	const n = total(p);
+	return n > 0 ? (p.completed + p.partial / 2) / n : null;
+}
+
+const percent = (x: number) => `${Math.round(x * 100)}%`;
+
+// Rates sit above the bars only while there's room for each.
+const MAX_LABELED_BARS = 14;
+
 // Defined once, so re-renders reuse the same shape renderers.
 const SHAPES = Object.fromEntries(
 	STACK.map((key) => [
@@ -63,6 +79,24 @@ export function CompletionsChart({
 	data: Point[];
 	bucket: "day" | "week";
 }) {
+	const labeled = data.length <= MAX_LABELED_BARS;
+	// Drawn by the topmost segment of each bar, above it.
+	const rateLabel = (key: (typeof STACK)[number]) => (props: LabelProps) => {
+		const p = data[Number(props.index)];
+		const rate = p && topOf(p) === key ? rateOf(p) : null;
+		if (rate === null) return null;
+		const x = Number(props.x) + Number(props.width) / 2;
+		return (
+			<text
+				x={x}
+				y={Number(props.y) - 6}
+				textAnchor="middle"
+				className="fill-muted-foreground text-xs tabular-nums"
+			>
+				{percent(rate)}
+			</text>
+		);
+	};
 	return (
 		<ChartContainer config={config} className="aspect-auto h-64 w-full">
 			{/* 100% stacks: each bar is that day's mix of outcomes. The tooltip
@@ -70,7 +104,7 @@ export function CompletionsChart({
 			<BarChart
 				data={data}
 				stackOffset="expand"
-				margin={{ top: 8, right: 0, left: 0, bottom: 0 }}
+				margin={{ top: labeled ? 22 : 8, right: 0, left: 0, bottom: 0 }}
 			>
 				<CartesianGrid vertical={false} />
 				<XAxis
@@ -86,13 +120,39 @@ export function CompletionsChart({
 					axisLine={false}
 					domain={[0, 1]}
 					ticks={[0, 0.25, 0.5, 0.75, 1]}
-					tickFormatter={(v: number) => `${Math.round(v * 100)}%`}
+					tickFormatter={percent}
 					width={40}
 				/>
 				<ChartTooltip
 					cursor={{ fill: "var(--muted)", opacity: 0.6 }}
 					content={
 						<ChartTooltipContent
+							// Each outcome's count and its share of the bar.
+							formatter={(value, name, item) => {
+								const key = name as (typeof STACK)[number];
+								const p = item.payload as Point;
+								const n = Number(value);
+								return (
+									<>
+										<span
+											className="size-2.5 shrink-0 rounded-[2px]"
+											style={{ background: `var(--color-${key})` }}
+											aria-hidden
+										/>
+										<span className="flex flex-1 items-center justify-between gap-3 leading-none">
+											<span className="text-muted-foreground">
+												{config[key]?.label ?? key}
+											</span>
+											<span className="font-mono font-medium text-foreground tabular-nums">
+												{n.toLocaleString()}
+												<span className="ml-1.5 text-muted-foreground">
+													{percent(n / Math.max(1, total(p)))}
+												</span>
+											</span>
+										</span>
+									</>
+								);
+							}}
 							labelFormatter={(_, payload) => {
 								const key = payload?.[0]?.payload?.date as string;
 								return bucket === "week"
@@ -122,7 +182,9 @@ export function CompletionsChart({
 						shape={SHAPES[key]}
 						// The grow-in animation kept restarting and left the bars undrawn.
 						isAnimationActive={false}
-					/>
+					>
+						{labeled && <LabelList content={rateLabel(key)} />}
+					</Bar>
 				))}
 			</BarChart>
 		</ChartContainer>
