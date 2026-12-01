@@ -46,7 +46,7 @@ A Nitro plugin (`src/server/plugins/sync.ts`) starts a scheduler with the server
 | Run | When | Does |
 |---|---|---|
 | backfill | first start, until one succeeds | all tasks (active + archived), hierarchy, all time entries |
-| incremental | every `SYNC_INTERVAL_MINUTES` (15) and "Sync now" | hierarchy, tasks updated since the last good run minus 5 min, last 7 days of time entries |
+| incremental | every `SYNC_INTERVAL_MINUTES` (15) and "Sync now" | hierarchy, tasks updated since the last good run minus 5 min, last 7 days of time entries; rechecks open tasks due before tomorrow so deleted ones leave Upcoming and Overdue |
 | reconcile | nightly after 03:00 `TZ` | full task pass; tasks it no longer sees are checked one by one, then marked `deleted_at` |
 
 - Requests are capped at 80/min (ClickUp allows 100). 429s wait for `X-RateLimit-Reset`, 5xx retry 3 times, a 401 pauses syncing until "Sync now".

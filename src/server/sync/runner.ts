@@ -11,7 +11,7 @@ import { syncRuns, tasks, workspaces } from "../db/schema";
 import { env, teamIds } from "../env";
 import { syncCustomFields, syncTaskTypes } from "./fields";
 import { syncHierarchy, syncMissingParents } from "./hierarchy";
-import { syncTasks } from "./tasks";
+import { recheckShownTasks, syncTasks } from "./tasks";
 import { syncTimeEntries } from "./time-entries";
 
 export type SyncKind = "backfill" | "incremental" | "reconcile";
@@ -152,6 +152,9 @@ async function run(db: Db, kind: SyncKind) {
 					if (running) running.progress = upserted + n;
 				},
 			});
+			// A full pass already caught deletions; incremental runs check what
+			// the overview shows (see recheckShownTasks).
+			if (!full) await recheckShownTasks(db, c, teamId, meId);
 
 			// A backfill reaches back to the workspace's first task.
 			const timeFrom =

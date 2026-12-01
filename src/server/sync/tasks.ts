@@ -1,5 +1,5 @@
 import "@tanstack/react-start/server-only";
-import { and, eq, inArray, isNull, lt, or } from "drizzle-orm";
+import { and, eq, inArray, isNull, lt, notInArray, or } from "drizzle-orm";
 import type { ClickUpClient } from "../clickup/client";
 import { type ClickUpTask, task, tasksResponse } from "../clickup/schemas";
 import type { Db } from "../db/client";
@@ -80,6 +80,67 @@ export async function syncTasks(
 
 // Caps the per-task checks in one reconcile; any left over wait for the next.
 const MAX_DELETE_CHECKS = 200;
+
+// Open tasks due up to two days ahead: everything Upcoming and Overdue can
+// show, in any time zone.
+const SHOWN_AHEAD_MS = 2 * 24 * 60 * 60 * 1000;
+// Caps the per-task checks in one incremental run.
+const MAX_SHOWN_CHECKS = 25;
+
+// Incremental runs only see tasks that changed, and a deleted task doesn't
+// show up as changed, so it would stay on the overview until the nightly
+// reconcile. This lists the workspace's open tasks that the overview shows
+// (a page or two) and confirms each local one the listing missed: deleted
+// ones are marked, the rest (closed, archived, reassigned...) saved as they
+// are now.
+export async function recheckShownTasks(
+	db: Db,
+	client: ClickUpClient,
+	teamId: string,
+	meId: number,
+) {
+	const startedAt = Date.now();
+	const dueBefore = startedAt + SHOWN_AHEAD_MS;
+	for (let page = 0; ; page++) {
+		const res = await client.get(`/team/${teamId}/task`, tasksResponse, {
+			page,
+			subtasks: true,
+			order_by: "due_date",
+			due_date_lt: dueBefore,
+		});
+		if (res.tasks.length) writePage(db, res.tasks, meId, startedAt);
+		if (res.last_page !== false || res.tasks.length === 0) break;
+	}
+
+	const missed = db
+		.select({ id: tasks.id })
+		.from(tasks)
+		.where(
+			and(
+				lt(tasks.syncedAt, startedAt),
+				isNull(tasks.deletedAt),
+				// The listing leaves archived tasks out; archiving one counts as
+				// an update, which the incremental run already saw.
+				eq(tasks.archived, false),
+				notInArray(tasks.statusType, ["done", "closed"]),
+				lt(tasks.dueDate, dueBefore),
+				or(eq(tasks.teamId, teamId), isNull(tasks.teamId)),
+			),
+		)
+		.limit(MAX_SHOWN_CHECKS)
+		.all();
+	for (const { id } of missed) {
+		const found = await client.find(`/task/${id}`, task);
+		if (found) {
+			writePage(db, [found], meId, Date.now());
+		} else {
+			db.update(tasks)
+				.set({ deletedAt: Date.now() })
+				.where(eq(tasks.id, id))
+				.run();
+		}
+	}
+}
 
 // Saves one task straight away, as after creating it here.
 export function saveTask(db: Db, t: ClickUpTask, meId: number) {
