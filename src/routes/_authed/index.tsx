@@ -86,7 +86,16 @@ function OverviewPage() {
 			<div className="grid grid-cols-1 gap-4 md:grid-cols-2 xl:grid-cols-[minmax(0,1fr)_minmax(0,1fr)_minmax(0,2fr)] big-screen:grid-cols-[minmax(0,1fr)_minmax(0,1fr)_minmax(0,2fr)]">
 				<KpiTile
 					label="Completion rate"
-					value={rate === null ? "—" : `${rate}%`}
+					value={
+						rate === null ? (
+							"—"
+						) : (
+							<>
+								{rate}
+								<sup className="ml-0.5 text-[0.5em]">%</sup>
+							</>
+						)
+					}
 					delta={
 						rate === null || ratePrev === null
 							? undefined

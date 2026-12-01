@@ -102,7 +102,7 @@ export function KpiTile({
 	footer,
 }: {
 	label: string;
-	value: string;
+	value: ReactNode;
 	detail?: ReactNode;
 	delta?: Delta;
 	// Marks a value that needs attention (e.g. overdue > 0).
