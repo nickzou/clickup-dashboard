@@ -174,6 +174,15 @@ function QuickAddForm({ onDone }: { onDone: () => void }) {
 					Capture it now, plan it in ClickUp later.
 				</DialogDescription>
 			</DialogHeader>
+			<div className="-mb-2">
+				<TypeSelect
+					id="quick-add-type"
+					types={types}
+					value={pickedType}
+					onChange={setTypeId}
+					compact
+				/>
+			</div>
 			<div className="grid gap-2">
 				<Label htmlFor="quick-add-name">Name</Label>
 				<Input
@@ -227,12 +236,6 @@ function QuickAddForm({ onDone }: { onDone: () => void }) {
 					lists={data?.lists}
 					value={selected}
 					onChange={setListId}
-				/>
-				<TypeSelect
-					id="quick-add-type"
-					types={types}
-					value={pickedType}
-					onChange={setTypeId}
 				/>
 				<TimeOfDaySelect
 					id="quick-add-time-of-day"

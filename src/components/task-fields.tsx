@@ -564,18 +564,42 @@ const listLabel = (l: ListOption) =>
 export type TypeOption = { id: number; name: string };
 
 // The task type (Task, Milestone, the workspace's own): ClickUp's
-// custom_item_id, 0 for a plain task.
+// custom_item_id, 0 for a plain task. Compact: a small unlabeled picker,
+// for a form where the type is rarely changed.
 export function TypeSelect({
 	id,
 	types,
 	value,
 	onChange,
+	compact,
 }: {
 	id: string;
 	types: TypeOption[];
 	value: number;
 	onChange: (v: number) => void;
+	compact?: boolean;
 }) {
+	if (compact) {
+		return (
+			<Select value={String(value)} onValueChange={(v) => onChange(Number(v))}>
+				<SelectTrigger
+					id={id}
+					size="sm"
+					aria-label="Type"
+					className="h-7 gap-1 px-2 text-xs text-muted-foreground shadow-none"
+				>
+					<SelectValue />
+				</SelectTrigger>
+				<SelectContent>
+					{types.map((t) => (
+						<SelectItem key={t.id} value={String(t.id)}>
+							{t.name}
+						</SelectItem>
+					))}
+				</SelectContent>
+			</Select>
+		);
+	}
 	return (
 		<div className="grid gap-2">
 			<Label htmlFor={id}>Type</Label>
