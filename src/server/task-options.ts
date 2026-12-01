@@ -1,7 +1,7 @@
 import "@tanstack/react-start/server-only";
 import { and, asc, eq, gte, sql } from "drizzle-orm";
 import { getDb } from "./db/client";
-import { customFields, folders, lists, spaces } from "./db/schema";
+import { customFields, folders, lists, spaces, taskTypes } from "./db/schema";
 
 // Lookups the add and edit task server functions share. Kept apart from
 // those modules: client code imports them for their server functions, and a
@@ -66,6 +66,36 @@ export function timeOfDayByTeam(rows: OpenList[]) {
 	for (const teamId of new Set(rows.map((l) => l.teamId ?? ""))) {
 		const field = timeOfDayField(teamId || null);
 		if (field) byTeam[teamId] = field.options;
+	}
+	return byTeam;
+}
+
+// ClickUp's plain task type: custom_item_id 0 (or null).
+const TASK = { id: 0, name: "Task" };
+
+// Task types worth picking: Task itself (0), Milestone, and the workspace's
+// own (ids from 1000). ClickUp's system types (form responses, AI skills,
+// ...) are left out.
+export function pickableTypes(teamId: string | null) {
+	if (!teamId) return [TASK];
+	const custom = getDb()
+		.select({ id: taskTypes.id, name: taskTypes.name })
+		.from(taskTypes)
+		.where(eq(taskTypes.teamId, teamId))
+		.all()
+		.filter((t) => t.id === 1 || t.id >= 1000)
+		.map((t) => ({
+			id: t.id,
+			name: t.name.replace(/^\w/, (c) => c.toUpperCase()),
+		}));
+	return [TASK, ...custom];
+}
+
+// Each workspace's task types, for the lists' workspaces.
+export function typesByTeam(rows: OpenList[]) {
+	const byTeam: Record<string, { id: number; name: string }[]> = {};
+	for (const teamId of new Set(rows.map((l) => l.teamId ?? ""))) {
+		byTeam[teamId] = pickableTypes(teamId || null);
 	}
 	return byTeam;
 }

@@ -14,8 +14,10 @@ import { saveTask } from "./sync/tasks";
 import {
 	type OpenList,
 	openLists,
+	pickableTypes,
 	timeOfDayByTeam,
 	timeOfDayField,
+	typesByTeam,
 } from "./task-options";
 
 export type CaptureList = OpenList;
@@ -34,6 +36,7 @@ export const getCaptureLists = createServerFn({ method: "GET" })
 			defaultId: inbox?.id ?? rows[0]?.id ?? null,
 			// Keyed by workspace: the picker offers the chosen list's.
 			timeOfDay: timeOfDayByTeam(rows),
+			types: typesByTeam(rows),
 			// Due today by default, except in the inbox (see the form).
 			today: dayKey(Date.now(), env().TZ),
 		};
@@ -60,6 +63,8 @@ const captureInput = z.object({
 	notes: z.string().trim().max(10_000).optional(),
 	listId: z.string().regex(/^\d+$/),
 	timeOfDay: z.string().optional(),
+	// A task type (custom_item_id); 0 or none is a plain task.
+	typeId: z.number().int().min(0).optional(),
 	start: when.optional(),
 	due: when.optional(),
 });
@@ -95,6 +100,12 @@ export const createTask = createServerFn({ method: "POST" })
 		) {
 			throw new Error("That Time of Day option isn't synced.");
 		}
+		if (
+			data.typeId &&
+			!pickableTypes(list.teamId).some((t) => t.id === data.typeId)
+		) {
+			throw new Error("That task type isn't synced.");
+		}
 
 		const client = createClickUpClient(CLICKUP_TOKEN);
 		const meId = await getMeId(client);
@@ -102,6 +113,7 @@ export const createTask = createServerFn({ method: "POST" })
 			name: data.name,
 			...(data.notes && { markdown_content: data.notes }),
 			assignees: [meId],
+			...(data.typeId && { custom_item_id: data.typeId }),
 			...(start && {
 				start_date: start.ms,
 				start_date_time: start.hasTime,

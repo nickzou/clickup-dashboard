@@ -6,11 +6,11 @@ import type { ClickUpClient } from "./clickup/client";
 import { getMeId, tokenClient } from "./clickup/me";
 import { listStatusesResponse, task } from "./clickup/schemas";
 import { getDb } from "./db/client";
-import { tasks, taskTypes } from "./db/schema";
+import { tasks } from "./db/schema";
 import { env } from "./env";
 import { clockTime, dayKey, zonedMs } from "./stats/dates";
 import { saveTask } from "./sync/tasks";
-import { openLists, timeOfDayField } from "./task-options";
+import { openLists, pickableTypes, timeOfDayField } from "./task-options";
 
 const taskId = z.string().regex(/^[A-Za-z0-9]+$/);
 
@@ -44,23 +44,6 @@ function knownTask(id: string) {
 async function refresh(c: ClickUpClient, id: string) {
 	const full = await c.find(`/task/${id}`, task);
 	if (full) saveTask(getDb(), full, await getMeId(c));
-}
-
-// Task types worth picking: Task itself (0), Milestone, and the workspace's
-// own (ids from 1000). ClickUp's system types (form responses, AI skills,
-// ...) are left out.
-function pickableTypes(teamId: string) {
-	const custom = getDb()
-		.select({ id: taskTypes.id, name: taskTypes.name })
-		.from(taskTypes)
-		.where(eq(taskTypes.teamId, teamId))
-		.all()
-		.filter((t) => t.id === 1 || t.id >= 1000)
-		.map((t) => ({
-			id: t.id,
-			name: t.name.replace(/^\w/, (c) => c.toUpperCase()),
-		}));
-	return [{ id: 0, name: "Task" }, ...custom];
 }
 
 function fromMs(ms: number | null, tz: string): When | null {
@@ -114,7 +97,7 @@ export const getTaskDetail = createServerFn({ method: "GET" })
 			timeOfDay: option?.id ?? "",
 			// null and 0 both mean a plain task.
 			typeId: t.custom_item_id ?? 0,
-			types: teamId ? pickableTypes(teamId) : [{ id: 0, name: "Task" }],
+			types: pickableTypes(teamId),
 			listId: t.list.id,
 			// Tasks move within their workspace only.
 			lists: openLists().filter((l) => l.teamId === teamId),

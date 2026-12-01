@@ -1,10 +1,18 @@
-import { CalendarIcon, Check, ChevronDown, Clock } from "lucide-react";
+import {
+	CalendarIcon,
+	Check,
+	ChevronDown,
+	ChevronsUpDown,
+	Clock,
+	X,
+} from "lucide-react";
 import { useState } from "react";
 import { Button } from "#/components/ui/button";
 import { Calendar } from "#/components/ui/calendar";
 import {
 	Command,
 	CommandEmpty,
+	CommandGroup,
 	CommandInput,
 	CommandItem,
 	CommandList,
@@ -173,8 +181,8 @@ export function TimeOfDaySelect({
 	);
 }
 
-// A date from a calendar and an optional time, with a clear link once a date
-// is set. The time waits for a date; clearing the date clears both.
+// A date from a calendar and an optional time, each with a clear button once
+// set. The time waits for a date; clearing the date clears both.
 export function DateTimeField({
 	id,
 	label,
@@ -196,38 +204,35 @@ export function DateTimeField({
 	const selected = date ? fromKey(date) : undefined;
 	return (
 		<div className="grid gap-2">
-			<div className="flex h-4 items-center justify-between">
-				<Label htmlFor={id}>{label}</Label>
-				{date && (
-					<button
-						type="button"
-						className="text-xs text-muted-foreground hover:text-foreground"
-						onClick={() => {
-							onDate("");
-							onTime("");
-						}}
-					>
-						Clear
-					</button>
-				)}
-			</div>
+			<Label htmlFor={id}>{label}</Label>
 			<div className="grid grid-cols-[minmax(0,1fr)_minmax(0,1fr)] gap-2">
 				<Popover open={open} onOpenChange={setOpen}>
-					<PopoverTrigger asChild>
-						<Button
-							id={id}
-							variant="outline"
-							className={cn(
-								"w-full justify-start px-3 font-normal",
-								!date && "text-muted-foreground",
-							)}
-						>
-							<CalendarIcon />
-							<span className="truncate">
-								{date ? dayLabel(date, today) : "No date"}
-							</span>
-						</Button>
-					</PopoverTrigger>
+					<div className="relative">
+						<PopoverTrigger asChild>
+							<Button
+								id={id}
+								variant="outline"
+								className={cn(
+									"w-full justify-start px-3 font-normal",
+									date ? "pr-9" : "text-muted-foreground",
+								)}
+							>
+								<CalendarIcon />
+								<span className="truncate">
+									{date ? dayLabel(date, today) : "No date"}
+								</span>
+							</Button>
+						</PopoverTrigger>
+						{date && (
+							<ClearButton
+								label={`Clear ${label.toLowerCase()} date`}
+								onClick={() => {
+									onDate("");
+									onTime("");
+								}}
+							/>
+						)}
+					</div>
 					<PopoverContent className="w-auto p-0" align="start">
 						{today && (
 							<div className="grid grid-cols-2 gap-2 border-b p-3">
@@ -276,6 +281,28 @@ export function DateTimeField({
 // Select needs a value for "nothing picked".
 const NONE = "none";
 
+// An X over the right end of a picker's button, to unset it.
+function ClearButton({
+	label,
+	onClick,
+}: {
+	label: string;
+	onClick: () => void;
+}) {
+	return (
+		<Button
+			type="button"
+			variant="ghost"
+			size="icon"
+			aria-label={label}
+			className="absolute top-1/2 right-1 size-7 -translate-y-1/2 text-muted-foreground hover:text-foreground"
+			onClick={onClick}
+		>
+			<X />
+		</Button>
+	);
+}
+
 // A searchable time list. Typing narrows it ("930", "9:30p", "2pm"), and a
 // time between the 15-minute steps ("9:40") is offered as its own entry.
 function TimePicker({
@@ -310,23 +337,31 @@ function TimePicker({
 				if (!o) setQuery("");
 			}}
 		>
-			<PopoverTrigger asChild>
-				<Button
-					variant="outline"
-					aria-label={`${label} time`}
-					disabled={disabled}
-					className={cn(
-						"w-full justify-start px-3 font-normal",
-						!value && "text-muted-foreground",
-					)}
-				>
-					<Clock />
-					<span className="truncate">
-						{value ? timeLabel(value) : "No time"}
-					</span>
-					<ChevronDown className="ml-auto opacity-50" />
-				</Button>
-			</PopoverTrigger>
+			<div className="relative">
+				<PopoverTrigger asChild>
+					<Button
+						variant="outline"
+						aria-label={`${label} time`}
+						disabled={disabled}
+						className={cn(
+							"w-full justify-start px-3 font-normal",
+							value ? "pr-9" : "text-muted-foreground",
+						)}
+					>
+						<Clock />
+						<span className="truncate">
+							{value ? timeLabel(value) : "No time"}
+						</span>
+						{!value && <ChevronDown className="ml-auto opacity-50" />}
+					</Button>
+				</PopoverTrigger>
+				{value && !disabled && (
+					<ClearButton
+						label={`Clear ${label.toLowerCase()} time`}
+						onClick={() => onChange("")}
+					/>
+				)}
+			</div>
 			<PopoverContent className="w-52 p-0" align="end">
 				<Command shouldFilter={false}>
 					<CommandInput
@@ -446,7 +481,8 @@ export type ListOption = {
 	folder: string | null;
 };
 
-// Lists grouped by space, folder lists as "Folder › List".
+// A searchable list picker, grouped by space, folder lists as
+// "Folder › List". Typing matches the list, folder or space name.
 export function ListSelect({
 	id,
 	lists,
@@ -461,23 +497,97 @@ export function ListSelect({
 	onChange: (v: string) => void;
 	className?: string;
 }) {
+	const [open, setOpen] = useState(false);
+	const current = lists?.find((l) => l.id === value);
 	return (
 		<div className={cn("grid gap-2", className)}>
 			<Label htmlFor={id}>List</Label>
-			<Select value={value} onValueChange={onChange}>
+			<Popover open={open} onOpenChange={setOpen}>
+				<PopoverTrigger asChild>
+					<Button
+						id={id}
+						variant="outline"
+						role="combobox"
+						aria-expanded={open}
+						className={cn(
+							"w-full justify-between px-3 font-normal",
+							!current && "text-muted-foreground",
+						)}
+					>
+						<span className="truncate">
+							{current
+								? `${current.space} › ${listLabel(current)}`
+								: lists
+									? "Pick a list"
+									: "Loading…"}
+						</span>
+						<ChevronsUpDown className="opacity-50" />
+					</Button>
+				</PopoverTrigger>
+				<PopoverContent
+					className="w-(--radix-popover-trigger-width) min-w-64 p-0"
+					align="start"
+				>
+					<Command>
+						<CommandInput placeholder="Search lists…" />
+						<CommandList className="max-h-72">
+							<CommandEmpty>No matching list.</CommandEmpty>
+							{groupBySpace(lists ?? []).map(([space, items]) => (
+								<CommandGroup key={space} heading={space}>
+									{items.map((l) => (
+										<CommandItem
+											key={l.id}
+											value={l.id}
+											keywords={[l.name, l.folder ?? "", space]}
+											onSelect={() => {
+												onChange(l.id);
+												setOpen(false);
+											}}
+										>
+											<span className="truncate">{listLabel(l)}</span>
+											{l.id === value && <Check className="ml-auto" />}
+										</CommandItem>
+									))}
+								</CommandGroup>
+							))}
+						</CommandList>
+					</Command>
+				</PopoverContent>
+			</Popover>
+		</div>
+	);
+}
+
+const listLabel = (l: ListOption) =>
+	l.folder ? `${l.folder} › ${l.name}` : l.name;
+
+export type TypeOption = { id: number; name: string };
+
+// The task type (Task, Milestone, the workspace's own): ClickUp's
+// custom_item_id, 0 for a plain task.
+export function TypeSelect({
+	id,
+	types,
+	value,
+	onChange,
+}: {
+	id: string;
+	types: TypeOption[];
+	value: number;
+	onChange: (v: number) => void;
+}) {
+	return (
+		<div className="grid gap-2">
+			<Label htmlFor={id}>Type</Label>
+			<Select value={String(value)} onValueChange={(v) => onChange(Number(v))}>
 				<SelectTrigger id={id} className="w-full">
-					<SelectValue placeholder={lists ? "Pick a list" : "Loading…"} />
+					<SelectValue />
 				</SelectTrigger>
 				<SelectContent>
-					{groupBySpace(lists ?? []).map(([space, items]) => (
-						<SelectGroup key={space}>
-							<SelectLabel>{space}</SelectLabel>
-							{items.map((l) => (
-								<SelectItem key={l.id} value={l.id}>
-									{l.folder ? `${l.folder} › ${l.name}` : l.name}
-								</SelectItem>
-							))}
-						</SelectGroup>
+					{types.map((t) => (
+						<SelectItem key={t.id} value={String(t.id)}>
+							{t.name}
+						</SelectItem>
 					))}
 				</SelectContent>
 			</Select>

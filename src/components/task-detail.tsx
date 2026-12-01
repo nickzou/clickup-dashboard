@@ -10,6 +10,7 @@ import {
 	StatusSelect,
 	startsAfterDue,
 	TimeOfDaySelect,
+	TypeSelect,
 	type When,
 } from "#/components/task-fields";
 import { Button } from "#/components/ui/button";
@@ -23,13 +24,6 @@ import {
 } from "#/components/ui/dialog";
 import { Input } from "#/components/ui/input";
 import { Label } from "#/components/ui/label";
-import {
-	Select,
-	SelectContent,
-	SelectItem,
-	SelectTrigger,
-	SelectValue,
-} from "#/components/ui/select";
 import { Skeleton } from "#/components/ui/skeleton";
 import { Textarea } from "#/components/ui/textarea";
 import {
@@ -258,24 +252,12 @@ function TaskEditForm({
 					value={status}
 					onChange={setStatus}
 				/>
-				<div className="grid gap-2">
-					<Label htmlFor="task-type">Type</Label>
-					<Select
-						value={String(typeId)}
-						onValueChange={(v) => setTypeId(Number(v))}
-					>
-						<SelectTrigger id="task-type" className="w-full">
-							<SelectValue />
-						</SelectTrigger>
-						<SelectContent>
-							{detail.types.map((t) => (
-								<SelectItem key={t.id} value={String(t.id)}>
-									{t.name}
-								</SelectItem>
-							))}
-						</SelectContent>
-					</Select>
-				</div>
+				<TypeSelect
+					id="task-type"
+					types={detail.types}
+					value={typeId}
+					onChange={setTypeId}
+				/>
 			</div>
 			<div className="grid grid-cols-1 gap-4 md:grid-cols-2">
 				<DateTimeField

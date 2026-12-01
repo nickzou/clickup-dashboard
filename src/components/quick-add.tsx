@@ -9,6 +9,7 @@ import {
 	ListSelect,
 	startsAfterDue,
 	TimeOfDaySelect,
+	TypeSelect,
 } from "#/components/task-fields";
 import { Button } from "#/components/ui/button";
 import {
@@ -101,6 +102,8 @@ function QuickAddForm({ onDone }: { onDone: () => void }) {
 	const [dueTime, setDueTime] = useState("");
 	// Unset unless picked.
 	const [timeOfDay, setTimeOfDay] = useState("");
+	// A plain task unless picked.
+	const [typeId, setTypeId] = useState(0);
 	const [saving, setSaving] = useState(false);
 	const selected = listId ?? data?.defaultId ?? undefined;
 	// Time of Day is a field of the list's workspace, if it has one.
@@ -109,6 +112,9 @@ function QuickAddForm({ onDone }: { onDone: () => void }) {
 	const pickedTimeOfDay = timeOfDayOptions.some((o) => o.id === timeOfDay)
 		? timeOfDay
 		: "";
+	// Types too belong to the list's workspace.
+	const types = data?.types[team] ?? [{ id: 0, name: "Task" }];
+	const pickedType = types.some((t) => t.id === typeId) ? typeId : 0;
 	const due =
 		dueDate ?? (selected === data?.inboxId ? "" : (data?.today ?? ""));
 	const start = startDate
@@ -128,6 +134,7 @@ function QuickAddForm({ onDone }: { onDone: () => void }) {
 					notes: notes || undefined,
 					listId: selected,
 					timeOfDay: pickedTimeOfDay || undefined,
+					typeId: pickedType || undefined,
 					start,
 					due: end,
 				},
@@ -215,18 +222,23 @@ function QuickAddForm({ onDone }: { onDone: () => void }) {
 				)}
 			</div>
 			<div className="grid grid-cols-1 gap-4 md:grid-cols-2">
+				<ListSelect
+					id="quick-add-list"
+					lists={data?.lists}
+					value={selected}
+					onChange={setListId}
+				/>
+				<TypeSelect
+					id="quick-add-type"
+					types={types}
+					value={pickedType}
+					onChange={setTypeId}
+				/>
 				<TimeOfDaySelect
 					id="quick-add-time-of-day"
 					options={timeOfDayOptions}
 					value={pickedTimeOfDay}
 					onChange={setTimeOfDay}
-				/>
-				<ListSelect
-					id="quick-add-list"
-					className="md:col-start-2"
-					lists={data?.lists}
-					value={selected}
-					onChange={setListId}
 				/>
 			</div>
 			<DialogFooter>
