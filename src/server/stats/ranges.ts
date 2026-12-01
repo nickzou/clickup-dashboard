@@ -2,8 +2,12 @@
 // it must stay free of server-only imports.
 import { addDays, weekdayName, weekdayShort, weekStart } from "./dates";
 
+// Headings in the range picker, in order.
+export const RANGE_GROUPS = ["Day", "Week", "Longer"] as const;
+
 export type RangeDef = {
 	label: string;
+	group: (typeof RANGE_GROUPS)[number];
 	// "over {text}" in chart descriptions
 	text: string;
 	// "vs {prevText}" under the completion rate, given today's key
@@ -33,6 +37,7 @@ export const RANGES = {
 	// more than consecutive days do.
 	today: {
 		label: "Today",
+		group: "Day",
 		text: "today",
 		prevText: (today) => `last ${weekdayName(today)}`,
 		bucket: "space",
@@ -46,6 +51,7 @@ export const RANGES = {
 	// day, since tasks are often ticked off later than they're done.
 	week: {
 		label: "This week",
+		group: "Week",
 		text: "this week",
 		prevText: (today) => {
 			const day = weekdayShort(today);
@@ -65,6 +71,7 @@ export const RANGES = {
 	// week before it.
 	lastWeek: {
 		label: "Last week",
+		group: "Week",
 		text: "last week",
 		prevText: "the week before",
 		bucket: "day",
@@ -80,6 +87,7 @@ export const RANGES = {
 	},
 	"7d": {
 		label: "7 days",
+		group: "Week",
 		text: "the last 7 days",
 		prevText: "previous 7 days",
 		bucket: "day",
@@ -90,6 +98,7 @@ export const RANGES = {
 	// weekday as This week is (too long to spell out under the tile).
 	"4w": {
 		label: "4 weeks",
+		group: "Week",
 		text: "the last 4 weeks",
 		prevText: "previous 4 weeks",
 		bucket: "week",
@@ -104,6 +113,7 @@ export const RANGES = {
 	},
 	"30d": {
 		label: "30 days",
+		group: "Longer",
 		text: "the last 30 days",
 		prevText: "previous 30 days",
 		bucket: "day",
@@ -111,6 +121,7 @@ export const RANGES = {
 	},
 	"90d": {
 		label: "90 days",
+		group: "Longer",
 		text: "the last 90 days",
 		prevText: "previous 90 days",
 		bucket: "day",
@@ -118,6 +129,7 @@ export const RANGES = {
 	},
 	"12m": {
 		label: "12 months",
+		group: "Longer",
 		text: "the last 12 months",
 		prevText: "previous 12 months",
 		bucket: "week",
