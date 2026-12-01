@@ -50,6 +50,8 @@ const emptyOutcomeCounts = (): OutcomeCounts => ({
 	putOff: 0,
 	notDone: 0,
 });
+// A task behind one of a Completions bar's counts, for its tooltip.
+type BarTask = { name: string; outcome: keyof OutcomeCounts | "open" };
 
 // Tasks due today by state, including ones put off to a later day. Excluded
 // outcomes and tasks waiting on someone else aren't counted at all.
@@ -121,6 +123,7 @@ export function getOverviewStats(
 	// bucket here than to teach SQLite about time zones.
 	const completions = db
 		.select({
+			name: tasks.name,
 			markedAt: markedDoneAt,
 			due: tasks.dueDate,
 			spaceId: tasks.spaceId,
@@ -151,6 +154,13 @@ export function getOverviewStats(
 	};
 	// Finished tasks per day by outcome, for the stacked Completions chart.
 	const perDayOutcome = new Map<string, OutcomeCounts>();
+	// And the tasks themselves, for the chart's tooltip.
+	const perDayTasks = new Map<string, BarTask[]>();
+	const addTask = (day: string, task: BarTask) => {
+		const list = perDayTasks.get(day);
+		if (list) list.push(task);
+		else perDayTasks.set(day, [task]);
+	};
 	for (const c of completions) {
 		const outcome = outcomeOf(c.status, c.statusType);
 		if (!outcome) continue;
@@ -165,6 +175,7 @@ export function getOverviewStats(
 			const day = perDayOutcome.get(key) ?? emptyOutcomeCounts();
 			day[outcome]++;
 			perDayOutcome.set(key, day);
+			addTask(key, { name: c.name, outcome });
 		}
 		if (points === 0) continue;
 
@@ -193,6 +204,7 @@ export function getOverviewStats(
 		const day = perDayOutcome.get(p.day) ?? emptyOutcomeCounts();
 		day.putOff++;
 		perDayOutcome.set(p.day, day);
+		addTask(p.day, { name: p.name, outcome: "putOff" });
 	}
 
 	const rangeDays = dayRange(from, to);
@@ -202,12 +214,17 @@ export function getOverviewStats(
 	// no series: its chart is the by-space breakdown.
 	// `open`: tasks due in the bucket still open, filled in below with the
 	// open tasks, so each bar's rate matches the tile's.
-	const series: ({ date: string; open: number } & OutcomeCounts)[] = [];
+	// `tasks`: the tasks behind the counts, open ones included.
+	const series: ({
+		date: string;
+		open: number;
+		tasks: BarTask[];
+	} & OutcomeCounts)[] = [];
 	if (bucket === "day" || bucket === "week") {
-		const buckets = new Map<string, OutcomeCounts>();
+		const buckets = new Map<string, OutcomeCounts & { tasks: BarTask[] }>();
 		for (const k of rangeDays) {
 			const b = bucket === "week" ? weekStart(k) : k;
-			const acc = buckets.get(b) ?? emptyOutcomeCounts();
+			const acc = buckets.get(b) ?? { ...emptyOutcomeCounts(), tasks: [] };
 			const day = perDayOutcome.get(k);
 			if (day) {
 				acc.completed += day.completed;
@@ -215,10 +232,11 @@ export function getOverviewStats(
 				acc.putOff += day.putOff;
 				acc.notDone += day.notDone;
 			}
+			acc.tasks.push(...(perDayTasks.get(k) ?? []));
 			buckets.set(b, acc);
 		}
-		for (const [date, counts] of buckets) {
-			series.push({ date, ...counts, open: 0 });
+		for (const [date, point] of buckets) {
+			series.push({ date, ...point, open: 0 });
 		}
 	}
 
@@ -256,7 +274,10 @@ export function getOverviewStats(
 		if (day >= from && day <= to) {
 			openInRange++;
 			const point = seriesByDate.get(bucket === "week" ? weekStart(day) : day);
-			if (point) point.open++;
+			if (point) {
+				point.open++;
+				point.tasks.push({ name: t.name, outcome: "open" });
+			}
 		} else if (day >= prevFrom && day <= prevTo) openPrev++;
 	}
 	const rateOf = (points: number, base: number) =>
@@ -725,6 +746,7 @@ function putOffEvents(db: Db, scope: ReturnType<typeof and>, tz: string) {
 			due: tasks.dueDate,
 			status: tasks.status,
 			statusType: tasks.statusType,
+			name: tasks.name,
 			spaceId: tasks.spaceId,
 			listId: tasks.listId,
 		})
@@ -741,7 +763,7 @@ function putOffEvents(db: Db, scope: ReturnType<typeof and>, tz: string) {
 
 	const events = new Map<
 		string,
-		{ day: string; spaceId: string; listId: string }
+		{ day: string; name: string; spaceId: string; listId: string }
 	>();
 	for (const r of rows) {
 		if (r.oldDue === null || r.newDue === null) continue;
@@ -760,6 +782,7 @@ function putOffEvents(db: Db, scope: ReturnType<typeof and>, tz: string) {
 		}
 		events.set(`${r.taskId}:${day}`, {
 			day,
+			name: r.name,
 			spaceId: r.spaceId,
 			listId: r.listId,
 		});

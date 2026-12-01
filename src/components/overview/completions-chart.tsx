@@ -15,7 +15,6 @@ import {
 	ChartLegend,
 	ChartLegendContent,
 	ChartTooltip,
-	ChartTooltipContent,
 } from "#/components/ui/chart";
 import { formatLongDay, formatShortDay } from "#/lib/format";
 
@@ -27,6 +26,8 @@ type Point = {
 	notDone: number;
 	// Due in the bucket and still open: not drawn, but part of the rate.
 	open: number;
+	// The tasks behind the counts, open ones included.
+	tasks: { name: string; outcome: (typeof STACK)[number] | "open" }[];
 };
 
 // Bottom to top. Colors match the Outcomes card.
@@ -128,55 +129,16 @@ export function CompletionsChart({
 				/>
 				<ChartTooltip
 					cursor={{ fill: "var(--muted)", opacity: 0.6 }}
-					content={
-						<ChartTooltipContent
-							// Each outcome's count and its share of the bar.
-							formatter={(value, name, item) => {
-								const key = name as (typeof STACK)[number];
-								const p = item.payload as Point;
-								const n = Number(value);
-								return (
-									<>
-										<span
-											className="size-2.5 shrink-0 rounded-[2px]"
-											style={{ background: `var(--color-${key})` }}
-											aria-hidden
-										/>
-										<span className="flex flex-1 items-center justify-between gap-3 leading-none">
-											<span className="text-muted-foreground">
-												{config[key]?.label ?? key}
-											</span>
-											<span className="font-mono font-medium text-foreground tabular-nums">
-												{n.toLocaleString()}
-												<span className="ml-1.5 text-muted-foreground">
-													{percent(n / Math.max(1, total(p)))}
-												</span>
-											</span>
-										</span>
-									</>
-								);
-							}}
-							labelFormatter={(_, payload) => {
-								const key = payload?.[0]?.payload?.date as string;
-								const p = payload?.[0]?.payload as Point | undefined;
-								const label =
-									bucket === "week"
-										? `Week of ${formatShortDay(key)}`
-										: formatLongDay(key);
-								const rate = p ? rateOf(p) : null;
-								return (
-									<>
-										{label}
-										{rate !== null && (
-											<span className="block font-normal text-muted-foreground">
-												{percent(rate)} rate
-												{p?.open ? ` · ${p.open} still open` : ""}
-											</span>
-										)}
-									</>
-								);
-							}}
-						/>
+					// Tall lists may hang below the chart rather than squeeze.
+					allowEscapeViewBox={{ y: true }}
+					wrapperStyle={{ zIndex: 10 }}
+					content={({ active, payload }) =>
+						active ? (
+							<BarTooltip
+								point={payload?.[0]?.payload as Point | undefined}
+								bucket={bucket}
+							/>
+						) : null
 					}
 				/>
 				{/* Legend in stack order (Recharts would sort it alphabetically). */}
@@ -205,5 +167,90 @@ export function CompletionsChart({
 				))}
 			</BarChart>
 		</ChartContainer>
+	);
+}
+
+// Names listed per outcome before the rest are summed up.
+const SHOWN_TASKS = 5;
+
+// A bar's day (or week), its rate, and each outcome's count, share and
+// tasks, then the tasks due in it that are still open.
+function BarTooltip({
+	point: p,
+	bucket,
+}: {
+	point: Point | undefined;
+	bucket: "day" | "week";
+}) {
+	if (!p) return null;
+	const rate = rateOf(p);
+	const groups = [
+		...STACK.map((key) => ({
+			key,
+			label: config[key].label,
+			count: p[key],
+			share: percent(p[key] / Math.max(1, total(p))),
+		})),
+		{ key: "open" as const, label: "Still open", count: p.open, share: null },
+	].filter((g) => g.count > 0);
+	return (
+		<div className="grid w-64 max-w-[80vw] gap-2 rounded-lg border border-border/50 bg-background px-2.5 py-1.5 text-xs shadow-xl">
+			<div className="font-medium">
+				{bucket === "week"
+					? `Week of ${formatShortDay(p.date)}`
+					: formatLongDay(p.date)}
+				{rate !== null && (
+					<span className="block font-normal text-muted-foreground">
+						{percent(rate)} rate
+					</span>
+				)}
+			</div>
+			{groups.map((g) => {
+				const names = p.tasks
+					.filter((t) => t.outcome === g.key)
+					.map((t) => t.name);
+				const more = names.length - SHOWN_TASKS;
+				return (
+					<div key={g.key} className="grid gap-1">
+						<div className="flex items-center gap-2">
+							<span
+								className={
+									g.key === "open"
+										? "size-2.5 shrink-0 rounded-[2px] border border-muted-foreground border-dashed"
+										: "size-2.5 shrink-0 rounded-[2px]"
+								}
+								style={
+									g.key === "open"
+										? undefined
+										: { background: `var(--color-${g.key})` }
+								}
+								aria-hidden
+							/>
+							<span className="flex-1 text-muted-foreground">{g.label}</span>
+							<span className="font-mono font-medium text-foreground tabular-nums">
+								{g.count.toLocaleString()}
+								{g.share && (
+									<span className="ml-1.5 text-muted-foreground">
+										{g.share}
+									</span>
+								)}
+							</span>
+						</div>
+						<ul className="grid gap-0.5 pl-4.5">
+							{names.slice(0, SHOWN_TASKS).map((name, i) => (
+								// Names can repeat (recurring tasks).
+								// biome-ignore lint/suspicious/noArrayIndexKey: static list
+								<li key={i} className="truncate">
+									{name}
+								</li>
+							))}
+							{more > 0 && (
+								<li className="text-muted-foreground">+{more} more</li>
+							)}
+						</ul>
+					</div>
+				);
+			})}
+		</div>
 	);
 }
