@@ -3,7 +3,6 @@ import type { ReactNode } from "react";
 import {
 	Card,
 	CardContent,
-	CardDescription,
 	CardHeader,
 	CardTitle,
 } from "#/components/ui/card";
@@ -119,15 +118,15 @@ export function KpiTile({
 	return (
 		<Card className="gap-2">
 			<CardHeader>
-				<CardDescription>{label}</CardDescription>
-				<CardTitle
+				<CardTitle>{label}</CardTitle>
+				<div
 					className={cn(
-						"text-3xl font-semibold",
+						"mt-2 text-3xl leading-none font-semibold",
 						tone === "critical" && "text-[#d03b3b]",
 					)}
 				>
 					{value}
-				</CardTitle>
+				</div>
 			</CardHeader>
 			{(delta || detail) && (
 				<CardContent className="grid grid-cols-1 gap-0.5 text-sm text-muted-foreground">

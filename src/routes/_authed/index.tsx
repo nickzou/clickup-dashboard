@@ -112,12 +112,12 @@ function OverviewPage() {
 				    most. */}
 				<Card className="gap-3 md:order-last md:col-span-2 xl:col-span-1 big-screen:col-span-1">
 					<CardHeader>
-						<CardDescription>Upcoming</CardDescription>
-						<CardTitle className="text-sm font-normal text-muted-foreground">
+						<CardTitle>Upcoming</CardTitle>
+						<CardDescription>
 							{data.upcoming.length > 0
 								? `${data.upcoming.length} left today`
 								: "Clear for today"}
-						</CardTitle>
+						</CardDescription>
 					</CardHeader>
 					<CardContent>
 						<UpcomingList tasks={data.upcoming} />
