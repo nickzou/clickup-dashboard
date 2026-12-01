@@ -200,7 +200,9 @@ export function getOverviewStats(
 
 	// Finished tasks by outcome, per day or per week as the range says. Today has
 	// no series: its chart is the by-space breakdown.
-	const series: ({ date: string } & OutcomeCounts)[] = [];
+	// `open`: tasks due in the bucket still open, filled in below with the
+	// open tasks, so each bar's rate matches the tile's.
+	const series: ({ date: string; open: number } & OutcomeCounts)[] = [];
 	if (bucket === "day" || bucket === "week") {
 		const buckets = new Map<string, OutcomeCounts>();
 		for (const k of rangeDays) {
@@ -215,7 +217,9 @@ export function getOverviewStats(
 			}
 			buckets.set(b, acc);
 		}
-		for (const [date, counts] of buckets) series.push({ date, ...counts });
+		for (const [date, counts] of buckets) {
+			series.push({ date, ...counts, open: 0 });
+		}
 	}
 
 	// Heatmap: whole weeks (Sun-Sat) ending with the current one.
@@ -244,12 +248,16 @@ export function getOverviewStats(
 	// on it until it's resolved. Waiting tasks don't: the next step isn't mine.
 	let openInRange = 0;
 	let openPrev = 0;
+	const seriesByDate = new Map(series.map((p) => [p.date, p]));
 	for (const t of open) {
 		if (t.due === null || isWaiting(t.status)) continue;
 		if (outcomeOf(t.status, "open")) continue;
 		const day = dayKey(t.due, tz);
-		if (day >= from && day <= to) openInRange++;
-		else if (day >= prevFrom && day <= prevTo) openPrev++;
+		if (day >= from && day <= to) {
+			openInRange++;
+			const point = seriesByDate.get(bucket === "week" ? weekStart(day) : day);
+			if (point) point.open++;
+		} else if (day >= prevFrom && day <= prevTo) openPrev++;
 	}
 	const rateOf = (points: number, base: number) =>
 		base > 0 ? points / base : null;

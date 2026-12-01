@@ -25,6 +25,8 @@ type Point = {
 	partial: number;
 	putOff: number;
 	notDone: number;
+	// Due in the bucket and still open: not drawn, but part of the rate.
+	open: number;
 };
 
 // Bottom to top. Colors match the Outcomes card.
@@ -44,10 +46,11 @@ function topOf(p: Point) {
 
 const total = (p: Point) => STACK.reduce((n, k) => n + p[k], 0);
 
-// The bar's completion rate, the Completed tile's: points (completed 1,
-// partial ½) over every resolved task. Null for an empty bar.
+// The bar's completion rate, worked out like the tile's: points (completed
+// 1, partial ½) over every resolved task plus the open ones due in it. Null
+// when there's nothing in it.
 function rateOf(p: Point) {
-	const n = total(p);
+	const n = total(p) + p.open;
 	return n > 0 ? (p.completed + p.partial / 2) / n : null;
 }
 
@@ -155,9 +158,23 @@ export function CompletionsChart({
 							}}
 							labelFormatter={(_, payload) => {
 								const key = payload?.[0]?.payload?.date as string;
-								return bucket === "week"
-									? `Week of ${formatShortDay(key)}`
-									: formatLongDay(key);
+								const p = payload?.[0]?.payload as Point | undefined;
+								const label =
+									bucket === "week"
+										? `Week of ${formatShortDay(key)}`
+										: formatLongDay(key);
+								const rate = p ? rateOf(p) : null;
+								return (
+									<>
+										{label}
+										{rate !== null && (
+											<span className="block font-normal text-muted-foreground">
+												{percent(rate)} rate
+												{p?.open ? ` · ${p.open} still open` : ""}
+											</span>
+										)}
+									</>
+								);
 							}}
 						/>
 					}
