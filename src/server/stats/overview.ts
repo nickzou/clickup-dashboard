@@ -136,8 +136,10 @@ export function getOverviewStats(
 	const perSpaceInRange = new Map<string, number>();
 	const perListInRange = new Map<string, { spaceId: string; points: number }>();
 	let completedPrev = 0;
-	// Completed + partial + not done in range: the completion rate's base.
+	// Completed + partial + not done + put off in range: the completion
+	// rate's base. Likewise for the comparison period.
 	let resolvedInRange = 0;
+	let resolvedPrev = 0;
 	// Finished tasks in range by outcome (task counts, not points).
 	const outcomes = {
 		completed: 0,
@@ -155,6 +157,7 @@ export function getOverviewStats(
 		const inRange = key >= from && key <= to;
 		if (inRange) outcomes[outcome]++;
 		if (outcome === "excluded") continue;
+		if (!inRange && key >= prevFrom && key <= prevTo) resolvedPrev++;
 		const points = POINTS[outcome];
 		if (inRange) {
 			resolvedInRange++;
@@ -182,6 +185,7 @@ export function getOverviewStats(
 	// the task was due.
 	const putOffs = putOffEvents(db, scope, tz);
 	for (const p of putOffs) {
+		if (p.day >= prevFrom && p.day <= prevTo) resolvedPrev++;
 		if (p.day < from || p.day > to) continue;
 		outcomes.putOff++;
 		resolvedInRange++;
@@ -194,6 +198,8 @@ export function getOverviewStats(
 	const completed = rangeDays.reduce((n, k) => n + (perDay.get(k) ?? 0), 0);
 	const completionRate =
 		resolvedInRange > 0 ? completed / resolvedInRange : null;
+	const completionRatePrev =
+		resolvedPrev > 0 ? completedPrev / resolvedPrev : null;
 
 	// Finished tasks by outcome, per day or per week as the range says. Today has
 	// no series: its chart is the by-space breakdown.
@@ -369,6 +375,7 @@ export function getOverviewStats(
 			completed,
 			completedPrev,
 			completionRate,
+			completionRatePrev,
 			open: open.length,
 			overdue,
 			dueToday,

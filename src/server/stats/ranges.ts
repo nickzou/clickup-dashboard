@@ -6,7 +6,7 @@ export type RangeDef = {
 	label: string;
 	// "over {text}" in chart descriptions
 	text: string;
-	// "vs {prevText}" under the Completed tile, given today's key
+	// "vs {prevText}" under the completion rate, given today's key
 	prevText: string | ((today: string) => string);
 	// The Completions chart: by space (today), per day, or per week.
 	bucket: "space" | "day" | "week";

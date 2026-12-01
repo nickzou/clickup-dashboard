@@ -18,8 +18,8 @@ type OverdueTask = RowTask & { due: string };
 const SHOWN = 3;
 const DETAIL = "Open, past due, not waiting on others";
 
-// The Overdue count under the Completed tile, with the longest-overdue tasks
-// beneath it. Clicking the count opens every overdue task, except in big
+// The Overdue count under the completion rate tile, with the longest-overdue
+// tasks beneath it. Clicking the count opens every overdue task, except in big
 // screen view, which is for looking at.
 export function OverdueFooter({
 	tasks,

@@ -5,7 +5,7 @@ import { EmptyState } from "#/components/empty-state";
 import { CompletionsChart } from "#/components/overview/completions-chart";
 import { OverviewFilters } from "#/components/overview/filters";
 import { Heatmap } from "#/components/overview/heatmap";
-import { KpiTile } from "#/components/overview/kpi-tile";
+import { CompletedLine, KpiTile } from "#/components/overview/kpi-tile";
 import { OutcomeBreakdown } from "#/components/overview/outcome-breakdown";
 import { OverdueFooter } from "#/components/overview/overdue-list";
 import { SpaceBreakdown } from "#/components/overview/space-breakdown";
@@ -42,6 +42,11 @@ function OverviewPage() {
 	});
 	const { kpis } = data;
 	const range = RANGES[search.range];
+	// Of resolved tasks, in whole percent; null when nothing was resolved.
+	const percent = (r: number | null) =>
+		r === null ? null : Math.round(r * 100);
+	const rate = percent(kpis.completionRate);
+	const ratePrev = percent(kpis.completionRatePrev);
 	const bySpace = data.bySpace.length ? (
 		<SpaceBreakdown rows={data.bySpace} />
 	) : (
@@ -80,17 +85,23 @@ function OverviewPage() {
 
 			<div className="grid grid-cols-1 gap-4 md:grid-cols-2 xl:grid-cols-[minmax(0,1fr)_minmax(0,1fr)_minmax(0,2fr)] big-screen:grid-cols-[minmax(0,1fr)_minmax(0,1fr)_minmax(0,2fr)]">
 				<KpiTile
-					label="Completed"
-					value={kpis.completed.toLocaleString()}
-					delta={{
-						current: kpis.completed,
-						previous: kpis.completedPrev,
-						label: comparisonLabel(search.range, data.today),
-					}}
-					detail={
-						kpis.completionRate === null
+					label="Completion rate"
+					value={rate === null ? "—" : `${rate}%`}
+					delta={
+						rate === null || ratePrev === null
 							? undefined
-							: `${Math.round(kpis.completionRate * 100)}% of resolved tasks done`
+							: {
+									current: rate,
+									previous: ratePrev,
+									label: comparisonLabel(search.range, data.today),
+									unit: "pts",
+								}
+					}
+					detail={
+						<CompletedLine
+							current={kpis.completed}
+							previous={kpis.completedPrev}
+						/>
 					}
 					footer={
 						<OverdueFooter tasks={data.overdueTasks} today={data.today} />
