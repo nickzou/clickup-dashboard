@@ -1,6 +1,6 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
-import { Check, ExternalLink, Users } from "lucide-react";
+import { Check, ExternalLink, NotebookPen, Users } from "lucide-react";
 import type { ReactNode } from "react";
 import { useState } from "react";
 import { toast } from "sonner";
@@ -30,7 +30,13 @@ export type RowTask = {
 		space: string | null;
 		color: string | null;
 	} | null;
-	meeting: boolean;
+	kind: "meeting" | "meetingNote" | null;
+};
+
+// Task types with their own icon in place of the status dot.
+const KIND_MARKS = {
+	meeting: { icon: Users, name: "Meeting" },
+	meetingNote: { icon: NotebookPen, name: "Meeting note" },
 };
 
 // One task in an overview list: its status (a menu to change it), its name
@@ -81,17 +87,18 @@ export function TaskRow({
 	);
 }
 
-// The task's ClickUp status, in its ClickUp color: a dot, or a people icon
-// for meetings. One fixed slot, so titles line up. Outside big screen view it
+// The task's ClickUp status, in its ClickUp color: a dot, or its type's icon
+// (see KIND_MARKS). One fixed slot, so titles line up. Outside big screen view it
 // opens a menu to move the task to another of its list's statuses.
 function StatusMark({ task }: { task: RowTask }) {
 	const { on: bigScreen } = useBigScreen();
 	const [open, setOpen] = useState(false);
-	const label = task.meeting
-		? `Meeting, status: ${task.status}`
+	const kind = task.kind ? KIND_MARKS[task.kind] : null;
+	const label = kind
+		? `${kind.name}, status: ${task.status}`
 		: `Status: ${task.status}`;
-	const mark = task.meeting ? (
-		<Users
+	const mark = kind ? (
+		<kind.icon
 			className="size-3.5 text-muted-foreground"
 			style={task.statusColor ? { color: task.statusColor } : undefined}
 			aria-hidden
@@ -107,7 +114,7 @@ function StatusMark({ task }: { task: RowTask }) {
 		return (
 			<span
 				className="flex size-3.5 shrink-0 items-center justify-center"
-				title={task.meeting ? `Meeting · ${task.status}` : task.status}
+				title={kind ? `${kind.name} · ${task.status}` : task.status}
 				role="img"
 				aria-label={label}
 			>
@@ -120,7 +127,7 @@ function StatusMark({ task }: { task: RowTask }) {
 			<DropdownMenuTrigger
 				className="-m-1 flex size-5.5 shrink-0 items-center justify-center rounded-sm p-1 outline-none hover:bg-accent focus-visible:ring-2 focus-visible:ring-ring"
 				aria-label={`${label}. Change status`}
-				title={`${task.meeting ? "Meeting · " : ""}${task.status} · change status`}
+				title={`${kind ? `${kind.name} · ` : ""}${task.status} · change status`}
 			>
 				{mark}
 			</DropdownMenuTrigger>

@@ -466,7 +466,7 @@ function upcomingToday(
 		}
 	}
 
-	const isMeeting = meetingCheck(db);
+	const kindOf = taskKinds(db);
 
 	return rows
 		.map((t) => {
@@ -492,7 +492,7 @@ function upcomingToday(
 				statusColor: t.statusColor,
 				listId: t.listId,
 				category: categoryOf(t),
-				meeting: isMeeting(t),
+				kind: kindOf(t),
 				timeOfDay:
 					order === null
 						? null
@@ -546,23 +546,24 @@ function categoryOf(t: {
 		: null;
 }
 
-// Meetings get their own icon. Matched by the task type's name, like Time of
-// Day, within the task's workspace: type ids repeat across them.
-function meetingCheck(db: Db) {
-	const types = new Set(
-		db
-			.select({
-				teamId: taskTypes.teamId,
-				id: taskTypes.id,
-				name: taskTypes.name,
-			})
-			.from(taskTypes)
-			.all()
-			.filter((t) => t.name.toLowerCase() === "meeting")
-			.map((t) => `${t.teamId}:${t.id}`),
-	);
+// Task types that get their own icon, by name: the workspace's Meeting type,
+// and ClickUp's built-in meeting note.
+const KINDS: Record<string, TaskKind> = {
+	meeting: "meeting",
+	meeting_note: "meetingNote",
+};
+export type TaskKind = "meeting" | "meetingNote";
+
+// A task's kind, if its type has an icon. Matched by the type's name, like
+// Time of Day, within the task's workspace: type ids repeat across them.
+function taskKinds(db: Db) {
+	const kinds = new Map<string, TaskKind>();
+	for (const t of db.select().from(taskTypes).all()) {
+		const kind = KINDS[t.name.toLowerCase()];
+		if (kind) kinds.set(`${t.teamId}:${t.id}`, kind);
+	}
 	return (t: { typeId: number | null; teamId: string | null }) =>
-		t.typeId !== null && types.has(`${t.teamId}:${t.typeId}`);
+		t.typeId === null ? null : (kinds.get(`${t.teamId}:${t.typeId}`) ?? null);
 }
 
 // Open tasks due before today, the longest overdue first. Waiting on someone
@@ -574,7 +575,7 @@ function overdueTasks(
 	today: string,
 	now: number,
 ) {
-	const isMeeting = meetingCheck(db);
+	const kindOf = taskKinds(db);
 	return db
 		.select({ ...rowColumns, due: tasks.dueDate })
 		.from(tasks)
@@ -602,7 +603,7 @@ function overdueTasks(
 			statusColor: t.statusColor,
 			listId: t.listId,
 			category: categoryOf(t),
-			meeting: isMeeting(t),
+			kind: kindOf(t),
 			due: dayKey(t.due, tz),
 		}));
 }
