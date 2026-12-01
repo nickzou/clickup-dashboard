@@ -137,7 +137,8 @@ export function getOverviewStats(
 	const perListInRange = new Map<string, { spaceId: string; points: number }>();
 	let completedPrev = 0;
 	// Completed + partial + not done + put off in range: the completion
-	// rate's base. Likewise for the comparison period.
+	// rate's base, with open tasks due in range (below). Likewise for the
+	// comparison period.
 	let resolvedInRange = 0;
 	let resolvedPrev = 0;
 	// Finished tasks in range by outcome (task counts, not points).
@@ -196,10 +197,6 @@ export function getOverviewStats(
 
 	const rangeDays = dayRange(from, to);
 	const completed = rangeDays.reduce((n, k) => n + (perDay.get(k) ?? 0), 0);
-	const completionRate =
-		resolvedInRange > 0 ? completed / resolvedInRange : null;
-	const completionRatePrev =
-		resolvedPrev > 0 ? completedPrev / resolvedPrev : null;
 
 	// Finished tasks by outcome, per day or per week as the range says. Today has
 	// no series: its chart is the by-space breakdown.
@@ -242,6 +239,23 @@ export function getOverviewStats(
 		.from(tasks)
 		.where(and(scope, notInArray(tasks.statusType, DONE_TYPES)))
 		.all();
+	// The rate also counts open tasks due in the period, so it reads as how
+	// much of the plan got done, and a task left open past its due day weighs
+	// on it until it's resolved. Waiting tasks don't: the next step isn't mine.
+	let openInRange = 0;
+	let openPrev = 0;
+	for (const t of open) {
+		if (t.due === null || isWaiting(t.status)) continue;
+		if (outcomeOf(t.status, "open")) continue;
+		const day = dayKey(t.due, tz);
+		if (day >= from && day <= to) openInRange++;
+		else if (day >= prevFrom && day <= prevTo) openPrev++;
+	}
+	const rateOf = (points: number, base: number) =>
+		base > 0 ? points / base : null;
+	const completionRate = rateOf(completed, resolvedInRange + openInRange);
+	const completionRatePrev = rateOf(completedPrev, resolvedPrev + openPrev);
+
 	const overdueList = overdueTasks(db, scope, tz, today, now);
 	const overdue = overdueList.length;
 
