@@ -50,7 +50,7 @@ export function OverdueFooter({
 			/>
 			{canOpen && (
 				<Dialog open={open} onOpenChange={setOpen}>
-					<DialogContent className="top-[5%] max-h-[90dvh] translate-y-0 overflow-y-auto sm:top-[10%] md:max-w-xl">
+					<DialogContent className="top-[5%] max-h-[90dvh] translate-y-0 overflow-y-auto sm:top-[10%] md:max-w-2xl lg:max-w-4xl">
 						<DialogHeader>
 							<DialogTitle>
 								Overdue
