@@ -12,7 +12,7 @@ import {
 	sql,
 } from "drizzle-orm";
 import type { Db } from "../db/client";
-import type { FieldOption } from "../db/schema";
+import type { CustomFieldValue, FieldOption } from "../db/schema";
 import {
 	customFields,
 	lists,
@@ -30,6 +30,7 @@ import {
 	timeOfDay,
 	timeRange,
 	weekStart,
+	zonedMs,
 } from "./dates";
 import { isWaiting, outcomeOf, POINTS } from "./outcomes";
 import { RANGES, type RangeDef, type RangeKey } from "./ranges";
@@ -502,6 +503,49 @@ function upcomingToday(
 				!outcomeOf(t.status, "open"),
 		);
 
+	const timeOfDayOf = timeOfDayResolver(db);
+	const kindOf = taskKinds(db);
+
+	return rows
+		.map((t) => ({
+			...rowOf(t, kindOf),
+			timeOfDay: timeOfDayOf(t),
+			// Dates without a time (4 AM) sort after timed ones.
+			start: t.start !== null && timeOfDay(t.start, tz) ? t.start : null,
+			due: t.due !== null && timeOfDay(t.due, tz) ? t.due : null,
+			time: timeLabel(t.start, t.due, tz),
+		}))
+		.sort(byTimeOfDay)
+		.map(({ start, due, ...t }) => t);
+}
+
+// Time since local midnight, or null for a date without a time (4 AM),
+// which sorts after timed ones.
+function clockMs(ms: number | null, tz: string) {
+	if (ms === null || !timeOfDay(ms, tz)) return null;
+	return ms - zonedMs(dayKey(ms, tz), "00:00", tz);
+}
+
+// In the order tasks happen in a day: by the Time of Day field, then start
+// time, then due time.
+function byTimeOfDay(a: TimedRow, b: TimedRow) {
+	return (
+		last(a.timeOfDay?.order) - last(b.timeOfDay?.order) ||
+		last(a.start) - last(b.start) ||
+		last(a.due) - last(b.due) ||
+		a.name.localeCompare(b.name)
+	);
+}
+type TimedRow = {
+	name: string;
+	timeOfDay: { order: number } | null;
+	start: number | null;
+	due: number | null;
+};
+
+// A task's Time of Day option: its name and color, and its place in the
+// field's order.
+function timeOfDayResolver(db: Db) {
 	// Options by id from the field definitions: an option's position (what a
 	// task's value holds) shifts when one is added before it, without ClickUp
 	// marking the tasks updated, so stored positions can be stale.
@@ -521,56 +565,29 @@ function upcomingToday(
 		}
 	}
 
-	const kindOf = taskKinds(db);
-
-	return rows
-		.map((t) => {
-			const field = t.customFields.find(
-				(f) => f.name.toLowerCase() === TIME_OF_DAY,
-			);
-			const stored = field?.option?.id
-				? optionsById.get(`${field.id}:${field.option.id}`)
-				: undefined;
-			const option = field
-				? (stored ??
-					knownOptions.get(`${field.id}:${field.value}`) ??
-					field.option)
-				: undefined;
-			const order =
-				stored?.order ??
-				(typeof field?.value === "number" ? field.value : null);
-			return {
-				id: t.id,
-				name: t.name,
-				url: t.url,
-				status: t.status,
-				statusColor: t.statusColor,
-				listId: t.listId,
-				category: categoryOf(t),
-				kind: kindOf(t),
-				timeOfDay:
-					order === null
-						? null
-						: {
-								// Null until a sync has seen the option's name.
-								name: option?.name ?? null,
-								color: option?.color ?? null,
-								order,
-							},
-				// Dates without a time (4 AM) sort after timed ones.
-				start: t.start !== null && timeOfDay(t.start, tz) ? t.start : null,
-				due: t.due !== null && timeOfDay(t.due, tz) ? t.due : null,
-				time: timeLabel(t.start, t.due, tz),
-			};
-		})
-		.sort(
-			(a, b) =>
-				last(a.timeOfDay?.order) - last(b.timeOfDay?.order) ||
-				last(a.start) - last(b.start) ||
-				last(a.due) - last(b.due) ||
-				a.name.localeCompare(b.name),
-		)
-		.map(({ start, due, ...t }) => t);
+	return (t: { customFields: CustomFieldValue[] }) => {
+		const field = t.customFields.find(
+			(f) => f.name.toLowerCase() === TIME_OF_DAY,
+		);
+		const stored = field?.option?.id
+			? optionsById.get(`${field.id}:${field.option.id}`)
+			: undefined;
+		const option = field
+			? (stored ??
+				knownOptions.get(`${field.id}:${field.value}`) ??
+				field.option)
+			: undefined;
+		const order =
+			stored?.order ?? (typeof field?.value === "number" ? field.value : null);
+		return order === null
+			? null
+			: {
+					// Null until a sync has seen the option's name.
+					name: option?.name ?? null,
+					color: option?.color ?? null,
+					order,
+				};
+	};
 }
 
 // The fields every task row needs (see TaskRow): what it is, its status, and
@@ -601,6 +618,35 @@ function categoryOf(t: {
 		: null;
 }
 
+// A task row (see TaskRow) from rowColumns.
+function rowOf(
+	t: {
+		id: string;
+		name: string;
+		url: string;
+		status: string;
+		statusColor: string | null;
+		listId: string;
+		typeId: number | null;
+		teamId: string | null;
+		listName: string | null;
+		spaceName: string | null;
+		spaceColor: string | null;
+	},
+	kindOf: ReturnType<typeof taskKinds>,
+) {
+	return {
+		id: t.id,
+		name: t.name,
+		url: t.url,
+		status: t.status,
+		statusColor: t.statusColor,
+		listId: t.listId,
+		category: categoryOf(t),
+		kind: kindOf(t),
+	};
+}
+
 // Task types that get their own icon, by name: the workspace's Meeting type,
 // and ClickUp's built-in meeting note.
 const KINDS: Record<string, TaskKind> = {
@@ -621,37 +667,35 @@ function taskKinds(db: Db) {
 		t.typeId === null ? null : (kinds.get(`${t.teamId}:${t.typeId}`) ?? null);
 }
 
-// Full task rows (see TaskRow) for the given ids, in their order: what the
+// Full task rows (see TaskRow) for the given ids, with their Time of Day
+// and times, in the order they happen in a day (as Upcoming): what the
 // breakdown dialogs list. Unknown ids are left out.
-export function taskRows(db: Db, ids: string[]) {
+export function taskRows(db: Db, ids: string[], tz: string) {
 	if (!ids.length) return [];
 	const kindOf = taskKinds(db);
-	const rows = new Map(
-		db
-			.select(rowColumns)
-			.from(tasks)
-			.leftJoin(lists, eq(lists.id, tasks.listId))
-			.leftJoin(spaces, eq(spaces.id, tasks.spaceId))
-			.where(inArray(tasks.id, ids))
-			.all()
-			.map((t) => [t.id, t]),
-	);
-	return ids.flatMap((id) => {
-		const t = rows.get(id);
-		if (!t) return [];
-		return [
-			{
-				id: t.id,
-				name: t.name,
-				url: t.url,
-				status: t.status,
-				statusColor: t.statusColor,
-				listId: t.listId,
-				category: categoryOf(t),
-				kind: kindOf(t),
-			},
-		];
-	});
+	const timeOfDayOf = timeOfDayResolver(db);
+	return db
+		.select({
+			...rowColumns,
+			due: tasks.dueDate,
+			start: tasks.startDate,
+			customFields: tasks.customFields,
+		})
+		.from(tasks)
+		.leftJoin(lists, eq(lists.id, tasks.listId))
+		.leftJoin(spaces, eq(spaces.id, tasks.spaceId))
+		.where(inArray(tasks.id, ids))
+		.all()
+		.map((t) => ({
+			...rowOf(t, kindOf),
+			timeOfDay: timeOfDayOf(t),
+			// By clock time, whatever the day: the rows can span a week.
+			start: clockMs(t.start, tz),
+			due: clockMs(t.due, tz),
+			time: timeLabel(t.start, t.due, tz),
+		}))
+		.sort(byTimeOfDay)
+		.map(({ start, due, ...t }) => t);
 }
 
 // Open tasks due before today, the longest overdue first. Waiting on someone

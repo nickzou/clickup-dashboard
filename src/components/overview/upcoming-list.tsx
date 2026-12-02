@@ -88,7 +88,11 @@ export function UpcomingList({ tasks }: { tasks: UpcomingTask[] }) {
 // The time on the Time of Day option's color; without a time, the option's
 // name. One fixed width, sized for the longest time range ("11:30 AM –
 // 12:00 PM"), so the column lines up.
-function TimePill({ task }: { task: UpcomingTask }) {
+export function TimePill({
+	task,
+}: {
+	task: Pick<UpcomingTask, "time" | "timeOfDay">;
+}) {
 	const label = task.time ?? task.timeOfDay?.name;
 	if (!label) return null;
 	const color = task.timeOfDay?.color;

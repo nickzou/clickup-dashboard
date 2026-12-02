@@ -40,4 +40,4 @@ export const getTaskRows = createServerFn({ method: "POST" })
 			ids: z.array(z.string().regex(/^[A-Za-z0-9]+$/)).max(2000),
 		}),
 	)
-	.handler(({ data }) => taskRows(getDb(), [...new Set(data.ids)]));
+	.handler(({ data }) => taskRows(getDb(), [...new Set(data.ids)], env().TZ));

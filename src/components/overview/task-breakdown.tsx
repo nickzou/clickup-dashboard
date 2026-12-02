@@ -2,6 +2,7 @@ import { useQuery } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
 import { type ReactNode, useState } from "react";
 import { type RowTask, TaskRow } from "#/components/overview/task-row";
+import { TimePill } from "#/components/overview/upcoming-list";
 import { TaskDetailDialog } from "#/components/task-detail";
 import {
 	Dialog,
@@ -106,8 +107,8 @@ export function TaskGroupsPreview({
 	);
 }
 
-// Every task behind a bar, by group, as task rows: change a status from the
-// dot, open a task from its name. Rows load when the dialog opens; names
+// Every task behind a bar, by group, as task rows in the order they happen
+// in a day: change a status from the dot, open a task from its name. Rows load when the dialog opens; names
 // stand in until then.
 export function TaskBreakdownDialog({
 	open,
@@ -133,6 +134,16 @@ export function TaskBreakdownDialog({
 		placeholderData: (previous) => previous,
 	});
 	const byId = new Map(rows?.map((r) => [r.id, r]));
+	// Rows come back in the order they happen in a day (Time of Day, then
+	// time); each group follows it once they've loaded.
+	const position = new Map(rows?.map((r, i) => [r.id, i]));
+	const inDayOrder = (list: TaskGroup["tasks"]) =>
+		rows
+			? [...list].sort(
+					(a, b) =>
+						(position.get(a.id) ?? Infinity) - (position.get(b.id) ?? Infinity),
+				)
+			: list;
 	const shown = groups.filter((g) => g.tasks.length > 0);
 	return (
 		<>
@@ -150,10 +161,15 @@ export function TaskBreakdownDialog({
 								<section key={g.key} className="grid gap-2 text-sm">
 									<GroupHeading group={g} />
 									<ul className="grid grid-cols-1 gap-1.5">
-										{keyed(g.tasks).map((t) => {
+										{keyed(inDayOrder(g.tasks)).map((t) => {
 											const row = byId.get(t.id);
 											return row ? (
-												<TaskRow key={t.key} task={row} onOpen={setEditing} />
+												<TaskRow
+													key={t.key}
+													task={row}
+													onOpen={setEditing}
+													end={<TimePill task={row} />}
+												/>
 											) : (
 												<li key={t.key} className="truncate pl-5">
 													{t.name}
