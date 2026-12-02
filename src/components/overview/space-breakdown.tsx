@@ -1,3 +1,15 @@
+import { useState } from "react";
+import {
+	TaskBreakdownDialog,
+	type TaskGroup,
+	TaskGroupsPreview,
+} from "#/components/overview/task-breakdown";
+import {
+	Tooltip,
+	TooltipContent,
+	TooltipTrigger,
+} from "#/components/ui/tooltip";
+import { useBigScreen } from "#/lib/big-screen";
 import { cn } from "#/lib/utils";
 
 type Due = {
@@ -10,12 +22,19 @@ type Due = {
 	waiting: number;
 };
 
+type DueTask = {
+	id: string;
+	name: string;
+	part: "done" | "putOff" | "notDone" | "open" | "waiting";
+};
+
 type Row = {
 	id: string;
 	name: string;
 	count: number;
-	// Today only: tasks due today by state.
+	// Today only: tasks due today by state, and the tasks themselves.
 	due?: Due;
+	tasks?: DueTask[];
 };
 
 const DUE_PARTS = [
@@ -30,7 +49,12 @@ const DUE_PARTS = [
 // Normally the bars compare completed points across rows, on one scale. On
 // Today rows carry due-today counts instead, and each bar becomes that row's
 // own progress: done, not done, and the empty track for what's still open.
+//
+// On Today, hovering a bar previews its tasks and clicking it opens them all
+// (except in big screen view, which is for looking at).
 export function SpaceBreakdown({ rows }: { rows: (Row & { lists: Row[] })[] }) {
+	const { on: bigScreen } = useBigScreen();
+	const [openId, setOpenId] = useState<string | null>(null);
 	const progress = rows.some((r) => r.due);
 	const max = Math.max(1, ...rows.map((r) => r.count));
 	// On Today, a total row sums every space so the day's size reads at once.
@@ -50,20 +74,26 @@ export function SpaceBreakdown({ rows }: { rows: (Row & { lists: Row[] })[] }) {
 					}),
 					{ done: 0, notDone: 0, putOff: 0, open: 0, total: 0, waiting: 0 },
 				),
+				tasks: rows.flatMap((r) => r.tasks ?? []),
 			}
 		: null;
+	// Looked up by id so an open dialog follows refreshed data.
+	const opened = [total, ...rows, ...rows.flatMap((r) => r.lists)].find(
+		(r) => r && r.id === openId,
+	);
+	const onOpen = bigScreen ? undefined : (row: Row) => setOpenId(row.id);
 	return (
 		<div className="grid grid-cols-1 gap-4">
 			{progress && <Legend />}
 			{total && (
 				<div className="border-b pb-4 font-semibold">
-					<BarRow row={total} max={max} />
+					<BarRow row={total} max={max} onOpen={onOpen} />
 				</div>
 			)}
 			<ul className="grid grid-cols-1 gap-4">
 				{rows.map((space) => (
 					<li key={space.id} className="grid grid-cols-1 gap-2">
-						<BarRow row={space} max={max} />
+						<BarRow row={space} max={max} onOpen={onOpen} />
 						{space.lists.length > 0 && (
 							<ul
 								className="ml-1 grid gap-2 border-l pl-3"
@@ -71,7 +101,7 @@ export function SpaceBreakdown({ rows }: { rows: (Row & { lists: Row[] })[] }) {
 							>
 								{space.lists.map((list) => (
 									<li key={list.id}>
-										<BarRow row={list} max={max} nested />
+										<BarRow row={list} max={max} nested onOpen={onOpen} />
 									</li>
 								))}
 							</ul>
@@ -79,8 +109,57 @@ export function SpaceBreakdown({ rows }: { rows: (Row & { lists: Row[] })[] }) {
 					</li>
 				))}
 			</ul>
+			<TaskBreakdownDialog
+				open={!!opened?.due}
+				onOpenChange={(o) => {
+					if (!o) setOpenId(null);
+				}}
+				title={opened?.name ?? ""}
+				description={opened?.due ? dueLine(opened.due) : ""}
+				groups={opened ? dueGroups(opened) : []}
+			/>
 		</div>
 	);
+}
+
+function dueLine(due: Due) {
+	const base =
+		due.total > 0
+			? `${due.done} of ${due.total} due today done (${Math.round((due.done / due.total) * 100)}%).`
+			: "Nothing due today.";
+	return due.waiting > 0 ? `${base} Waiting on others isn't counted.` : base;
+}
+
+// A row's tasks due today, in the bar's order, then the open and waiting ones.
+function dueGroups(row: Row): TaskGroup[] {
+	const of = (part: DueTask["part"]) =>
+		(row.tasks ?? []).filter((t) => t.part === part);
+	const share = (n: number) =>
+		row.due && row.due.total > 0
+			? `${Math.round((n / row.due.total) * 100)}%`
+			: undefined;
+	return [
+		...DUE_PARTS.map((p) => ({
+			key: p.key,
+			label: p.label,
+			color: p.color,
+			tasks: of(p.key),
+			note: share(of(p.key).length),
+		})),
+		{
+			key: "open",
+			label: "Still open",
+			color: null,
+			tasks: of("open"),
+			note: share(of("open").length),
+		},
+		{
+			key: "waiting",
+			label: "Waiting on others",
+			color: null,
+			tasks: of("waiting"),
+		},
+	];
 }
 
 function Legend() {
@@ -105,14 +184,56 @@ function Legend() {
 	);
 }
 
+// A bar with its tasks behind it previews them on hover and opens them on
+// click, when onOpen is given.
 function BarRow({
 	row,
 	max,
 	nested = false,
+	onOpen,
 }: {
 	row: Row;
 	max: number;
 	nested?: boolean;
+	onOpen?: (row: Row) => void;
+}) {
+	const bar = <BarRowContent row={row} max={max} nested={nested} />;
+	if (!onOpen || !row.due || !row.tasks?.length) return bar;
+	return (
+		<Tooltip>
+			<TooltipTrigger asChild>
+				<button
+					type="button"
+					onClick={() => onOpen(row)}
+					className="-m-1.5 block w-[calc(100%+0.75rem)] cursor-pointer rounded-md p-1.5 text-left hover:bg-accent focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-hidden"
+				>
+					{bar}
+				</button>
+			</TooltipTrigger>
+			<TooltipContent
+				side="top"
+				align="start"
+				// Card-colored like the chart's tooltip; the arrow would stay dark.
+				className="border border-border/50 bg-background px-2.5 py-1.5 text-foreground shadow-xl [&_svg]:hidden"
+			>
+				<TaskGroupsPreview
+					title={row.name}
+					groups={dueGroups(row)}
+					hint="Click for every task."
+				/>
+			</TooltipContent>
+		</Tooltip>
+	);
+}
+
+function BarRowContent({
+	row,
+	max,
+	nested,
+}: {
+	row: Row;
+	max: number;
+	nested: boolean;
 }) {
 	const height = nested ? "h-1.5" : "h-2.5";
 	return (

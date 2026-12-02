@@ -4,7 +4,7 @@ import { z } from "zod";
 import { requireAuth } from "../auth";
 import { getDb } from "../db/client";
 import { env } from "../env";
-import { getOverviewStats } from "./overview";
+import { getOverviewStats, taskRows } from "./overview";
 import { RANGE_KEYS } from "./ranges";
 
 export const overviewInput = z.object({
@@ -30,3 +30,14 @@ export const overviewQuery = (input: OverviewInput) =>
 		queryKey: ["overview", input],
 		queryFn: () => getOverview({ data: input }),
 	});
+
+// The rows behind a chart bar's breakdown, by id. POST: a busy bar's ids
+// would make a long URL.
+export const getTaskRows = createServerFn({ method: "POST" })
+	.middleware([requireAuth])
+	.validator(
+		z.object({
+			ids: z.array(z.string().regex(/^[A-Za-z0-9]+$/)).max(2000),
+		}),
+	)
+	.handler(({ data }) => taskRows(getDb(), [...new Set(data.ids)]));

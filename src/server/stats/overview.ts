@@ -50,8 +50,19 @@ const emptyOutcomeCounts = (): OutcomeCounts => ({
 	putOff: 0,
 	notDone: 0,
 });
-// A task behind one of a Completions bar's counts, for its tooltip.
-type BarTask = { name: string; outcome: keyof OutcomeCounts | "open" };
+// A task behind one of a Completions bar's counts, for its tooltip and
+// breakdown (which loads the full rows by id).
+type BarTask = {
+	id: string;
+	name: string;
+	outcome: keyof OutcomeCounts | "open";
+};
+// Likewise behind one of Today's progress bars, by its part of the bar.
+type DueTask = {
+	id: string;
+	name: string;
+	part: "done" | "putOff" | "notDone" | "open" | "waiting";
+};
 
 // Tasks due today by state, including ones put off to a later day. Excluded
 // outcomes and tasks waiting on someone else aren't counted at all.
@@ -123,6 +134,7 @@ export function getOverviewStats(
 	// bucket here than to teach SQLite about time zones.
 	const completions = db
 		.select({
+			id: tasks.id,
 			name: tasks.name,
 			markedAt: markedDoneAt,
 			due: tasks.dueDate,
@@ -175,7 +187,7 @@ export function getOverviewStats(
 			const day = perDayOutcome.get(key) ?? emptyOutcomeCounts();
 			day[outcome]++;
 			perDayOutcome.set(key, day);
-			addTask(key, { name: c.name, outcome });
+			addTask(key, { id: c.id, name: c.name, outcome });
 		}
 		if (points === 0) continue;
 
@@ -204,7 +216,7 @@ export function getOverviewStats(
 		const day = perDayOutcome.get(p.day) ?? emptyOutcomeCounts();
 		day.putOff++;
 		perDayOutcome.set(p.day, day);
-		addTask(p.day, { name: p.name, outcome: "putOff" });
+		addTask(p.day, { id: p.id, name: p.name, outcome: "putOff" });
 	}
 
 	const rangeDays = dayRange(from, to);
@@ -276,7 +288,7 @@ export function getOverviewStats(
 			const point = seriesByDate.get(bucket === "week" ? weekStart(day) : day);
 			if (point) {
 				point.open++;
-				point.tasks.push({ name: t.name, outcome: "open" });
+				point.tasks.push({ id: t.id, name: t.name, outcome: "open" });
 			}
 		} else if (day >= prevFrom && day <= prevTo) openPrev++;
 	}
@@ -292,6 +304,8 @@ export function getOverviewStats(
 	// counts). Excluded outcomes (skipped, no action needed) drop out.
 	const dueTodayRows = db
 		.select({
+			id: tasks.id,
+			name: tasks.name,
 			due: tasks.dueDate,
 			status: tasks.status,
 			statusType: tasks.statusType,
@@ -310,6 +324,13 @@ export function getOverviewStats(
 		.all();
 	const dueToday = emptyDue();
 	const dueTodayByList = new Map<string, Due & { spaceId: string }>();
+	// The tasks behind each list's counts.
+	const dueTasksByList = new Map<string, DueTask[]>();
+	const addDueTask = (listId: string, task: DueTask) => {
+		const list = dueTasksByList.get(listId);
+		if (list) list.push(task);
+		else dueTasksByList.set(listId, [task]);
+	};
 	for (const t of dueTodayRows) {
 		if (t.due === null || dayKey(t.due, tz) !== today) continue;
 		const outcome = outcomeOf(t.status, t.statusType);
@@ -322,6 +343,7 @@ export function getOverviewStats(
 		if (isWaiting(t.status)) {
 			dueToday.waiting++;
 			list.waiting++;
+			addDueTask(t.listId, { id: t.id, name: t.name, part: "waiting" });
 			continue;
 		}
 		const bucket =
@@ -334,6 +356,7 @@ export function getOverviewStats(
 			d[bucket]++;
 			d.total++;
 		}
+		addDueTask(t.listId, { id: t.id, name: t.name, part: bucket });
 	}
 	// Put off today: no longer due today, but still part of today's plan.
 	for (const p of putOffs) {
@@ -347,6 +370,7 @@ export function getOverviewStats(
 			d.total++;
 		}
 		dueTodayByList.set(p.listId, list);
+		addDueTask(p.listId, { id: p.id, name: p.name, part: "putOff" });
 	}
 
 	const spaceNames = new Map(
@@ -392,6 +416,7 @@ export function getOverviewStats(
 					name: listNames.get(listId) ?? "Unknown list",
 					count: perListInRange.get(listId)?.points ?? 0,
 					due: dueOf(dueTodayByList.get(listId)),
+					tasks: showDue ? (dueTasksByList.get(listId) ?? []) : [],
 				}))
 				.sort((a, b) => b.count - a.count || a.name.localeCompare(b.name));
 			const spaceDue = emptyDue();
@@ -405,6 +430,7 @@ export function getOverviewStats(
 				name: spaceNames.get(id) ?? "Unknown",
 				count: perSpaceInRange.get(id) ?? 0,
 				due: dueOf(spaceDue),
+				tasks: spaceLists.flatMap((l) => l.tasks),
 				lists: spaceLists,
 			};
 		})
@@ -595,6 +621,39 @@ function taskKinds(db: Db) {
 		t.typeId === null ? null : (kinds.get(`${t.teamId}:${t.typeId}`) ?? null);
 }
 
+// Full task rows (see TaskRow) for the given ids, in their order: what the
+// breakdown dialogs list. Unknown ids are left out.
+export function taskRows(db: Db, ids: string[]) {
+	if (!ids.length) return [];
+	const kindOf = taskKinds(db);
+	const rows = new Map(
+		db
+			.select(rowColumns)
+			.from(tasks)
+			.leftJoin(lists, eq(lists.id, tasks.listId))
+			.leftJoin(spaces, eq(spaces.id, tasks.spaceId))
+			.where(inArray(tasks.id, ids))
+			.all()
+			.map((t) => [t.id, t]),
+	);
+	return ids.flatMap((id) => {
+		const t = rows.get(id);
+		if (!t) return [];
+		return [
+			{
+				id: t.id,
+				name: t.name,
+				url: t.url,
+				status: t.status,
+				statusColor: t.statusColor,
+				listId: t.listId,
+				category: categoryOf(t),
+				kind: kindOf(t),
+			},
+		];
+	});
+}
+
 // Open tasks due before today, the longest overdue first. Waiting on someone
 // else isn't overdue work; the Waiting card tracks it.
 function overdueTasks(
@@ -763,7 +822,7 @@ function putOffEvents(db: Db, scope: ReturnType<typeof and>, tz: string) {
 
 	const events = new Map<
 		string,
-		{ day: string; name: string; spaceId: string; listId: string }
+		{ day: string; id: string; name: string; spaceId: string; listId: string }
 	>();
 	for (const r of rows) {
 		if (r.oldDue === null || r.newDue === null) continue;
@@ -782,6 +841,7 @@ function putOffEvents(db: Db, scope: ReturnType<typeof and>, tz: string) {
 		}
 		events.set(`${r.taskId}:${day}`, {
 			day,
+			id: r.taskId,
 			name: r.name,
 			spaceId: r.spaceId,
 			listId: r.listId,

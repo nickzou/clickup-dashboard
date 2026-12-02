@@ -1,0 +1,173 @@
+import { useQuery } from "@tanstack/react-query";
+import { useServerFn } from "@tanstack/react-start";
+import { type ReactNode, useState } from "react";
+import { type RowTask, TaskRow } from "#/components/overview/task-row";
+import { TaskDetailDialog } from "#/components/task-detail";
+import {
+	Dialog,
+	DialogContent,
+	DialogDescription,
+	DialogHeader,
+	DialogTitle,
+} from "#/components/ui/dialog";
+import { cn } from "#/lib/utils";
+import { getTaskRows } from "#/server/stats";
+
+// The tasks behind one part of a bar (an outcome, still open...), in its
+// color. A null color is the bar's empty track: drawn as a dashed swatch.
+export type TaskGroup = {
+	key: string;
+	label: string;
+	color: string | null;
+	tasks: { id: string; name: string }[];
+	// Shown after the count, e.g. its share of the bar.
+	note?: string;
+};
+
+// React keys for a group's tasks. The same task can sit in a group twice
+// (put off on two days of one week), so repeats get a suffix.
+function keyed<T extends { id: string }>(list: T[]) {
+	const seen = new Map<string, number>();
+	return list.map((t) => {
+		const n = seen.get(t.id) ?? 0;
+		seen.set(t.id, n + 1);
+		return { ...t, key: n ? `${t.id}:${n}` : t.id };
+	});
+}
+
+function Swatch({ color }: { color: string | null }) {
+	return (
+		<span
+			className={cn(
+				"size-2.5 shrink-0 rounded-[2px]",
+				color === null && "border border-dashed border-muted-foreground",
+			)}
+			style={color ? { background: color } : undefined}
+			aria-hidden
+		/>
+	);
+}
+
+function GroupHeading({ group }: { group: TaskGroup }) {
+	return (
+		<div className="flex items-center gap-2">
+			<Swatch color={group.color} />
+			<span className="flex-1 text-muted-foreground">{group.label}</span>
+			<span className="font-mono font-medium text-foreground tabular-nums">
+				{group.tasks.length.toLocaleString()}
+				{group.note && (
+					<span className="ml-1.5 text-muted-foreground">{group.note}</span>
+				)}
+			</span>
+		</div>
+	);
+}
+
+// Names listed per group in a hover preview before the rest are summed up.
+const PREVIEW_TASKS = 5;
+
+// A bar's groups and a few of each one's task names: the hover preview.
+export function TaskGroupsPreview({
+	title,
+	groups,
+	hint,
+}: {
+	title: ReactNode;
+	groups: TaskGroup[];
+	// A last line, e.g. that clicking opens the rest.
+	hint?: string;
+}) {
+	const shown = groups.filter((g) => g.tasks.length > 0);
+	return (
+		<div className="grid w-64 max-w-[80vw] gap-2 text-xs">
+			<div className="font-medium">{title}</div>
+			{shown.map((g) => {
+				const more = g.tasks.length - PREVIEW_TASKS;
+				return (
+					<div key={g.key} className="grid gap-1">
+						<GroupHeading group={g} />
+						<ul className="grid gap-0.5 pl-4.5">
+							{keyed(g.tasks.slice(0, PREVIEW_TASKS)).map((t) => (
+								<li key={t.key} className="truncate">
+									{t.name}
+								</li>
+							))}
+							{more > 0 && (
+								<li className="text-muted-foreground">+{more} more</li>
+							)}
+						</ul>
+					</div>
+				);
+			})}
+			{hint && shown.length > 0 && (
+				<p className="text-muted-foreground">{hint}</p>
+			)}
+		</div>
+	);
+}
+
+// Every task behind a bar, by group, as task rows: change a status from the
+// dot, open a task from its name. Rows load when the dialog opens; names
+// stand in until then.
+export function TaskBreakdownDialog({
+	open,
+	onOpenChange,
+	title,
+	description,
+	groups,
+}: {
+	open: boolean;
+	onOpenChange: (open: boolean) => void;
+	title: ReactNode;
+	description: ReactNode;
+	groups: TaskGroup[];
+}) {
+	const fetchRows = useServerFn(getTaskRows);
+	const [editing, setEditing] = useState<RowTask | null>(null);
+	const ids = groups.flatMap((g) => g.tasks.map((t) => t.id));
+	const { data: rows } = useQuery({
+		// Under "overview": a status change refreshes these with the rest.
+		queryKey: ["overview", "task-rows", ids],
+		queryFn: () => fetchRows({ data: { ids } }),
+		enabled: open && ids.length > 0,
+		placeholderData: (previous) => previous,
+	});
+	const byId = new Map(rows?.map((r) => [r.id, r]));
+	const shown = groups.filter((g) => g.tasks.length > 0);
+	return (
+		<>
+			<Dialog open={open} onOpenChange={onOpenChange}>
+				<DialogContent className="top-[5%] max-h-[90dvh] translate-y-0 overflow-y-auto sm:top-[10%] md:max-w-xl">
+					<DialogHeader>
+						<DialogTitle>{title}</DialogTitle>
+						<DialogDescription>{description}</DialogDescription>
+					</DialogHeader>
+					{shown.length === 0 ? (
+						<p className="text-sm text-muted-foreground">Nothing here.</p>
+					) : (
+						<div className="grid gap-5">
+							{shown.map((g) => (
+								<section key={g.key} className="grid gap-2 text-sm">
+									<GroupHeading group={g} />
+									<ul className="grid grid-cols-1 gap-1.5">
+										{keyed(g.tasks).map((t) => {
+											const row = byId.get(t.id);
+											return row ? (
+												<TaskRow key={t.key} task={row} onOpen={setEditing} />
+											) : (
+												<li key={t.key} className="truncate pl-5">
+													{t.name}
+												</li>
+											);
+										})}
+									</ul>
+								</section>
+							))}
+						</div>
+					)}
+				</DialogContent>
+			</Dialog>
+			<TaskDetailDialog task={editing} onClose={() => setEditing(null)} />
+		</>
+	);
+}
