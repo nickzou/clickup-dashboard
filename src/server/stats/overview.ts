@@ -15,6 +15,7 @@ import type { Db } from "../db/client";
 import type { CustomFieldValue, FieldOption } from "../db/schema";
 import {
 	customFields,
+	folders,
 	lists,
 	spaces,
 	taskDueChanges,
@@ -382,12 +383,20 @@ export function getOverviewStats(
 			.all()
 			.map((s) => [s.id, s.name]),
 	);
-	const listNames = new Map(
+	const listInfo = new Map(
 		db
-			.select({ id: lists.id, name: lists.name })
+			.select({ id: lists.id, name: lists.name, folderId: lists.folderId })
 			.from(lists)
 			.all()
-			.map((l) => [l.id, l.name]),
+			.map((l) => [l.id, l]),
+	);
+	const listNames = new Map([...listInfo].map(([id, l]) => [id, l.name]));
+	const folderNames = new Map(
+		db
+			.select({ id: folders.id, name: folders.name })
+			.from(folders)
+			.all()
+			.map((f) => [f.id, f.name]),
 	);
 	// On Today, lists with tasks due today appear even before anything in
 	// them is done, and every row carries its "done of due" count.
@@ -408,34 +417,69 @@ export function getOverviewStats(
 		return { done, notDone, putOff, open, total, waiting };
 	};
 
+	type Row = {
+		id: string;
+		name: string;
+		count: number;
+		due: Due | undefined;
+		tasks: DueTask[];
+	};
+	const byCount = (a: Row, b: Row) =>
+		b.count - a.count || a.name.localeCompare(b.name);
+	// A row summing others: a folder's lists, a space's lists and folders.
+	const sumOf = (id: string, name: string, rows: Row[]): Row => {
+		const due = emptyDue();
+		for (const r of rows) {
+			for (const k of DUE_KEYS) due[k] += r.due?.[k] ?? 0;
+		}
+		return {
+			id,
+			name,
+			count: rows.reduce((n, r) => n + r.count, 0),
+			due: dueOf(due),
+			tasks: rows.flatMap((r) => r.tasks),
+		};
+	};
+
+	// Each space's lists, those in a folder under a row of their own that
+	// sums them.
 	const bySpace = [...spaceIds]
 		.map((id) => {
 			const spaceLists = [...listIds]
 				.filter((listId) => listSpace(listId) === id)
 				.map((listId) => ({
 					id: listId,
-					name: listNames.get(listId) ?? "Unknown list",
+					name: listInfo.get(listId)?.name ?? "Unknown list",
+					folderId: listInfo.get(listId)?.folderId ?? null,
 					count: perListInRange.get(listId)?.points ?? 0,
 					due: dueOf(dueTodayByList.get(listId)),
 					tasks: showDue ? (dueTasksByList.get(listId) ?? []) : [],
-				}))
-				.sort((a, b) => b.count - a.count || a.name.localeCompare(b.name));
-			const spaceDue = emptyDue();
-			for (const l of spaceLists) {
-				for (const k of DUE_KEYS) {
-					spaceDue[k] += l.due?.[k] ?? 0;
-				}
+				}));
+			const inFolder = new Map<string, Row[]>();
+			const children: (Row & { lists?: Row[] })[] = [];
+			for (const { folderId, ...l } of spaceLists) {
+				if (!folderId) children.push(l);
+				else inFolder.set(folderId, [...(inFolder.get(folderId) ?? []), l]);
+			}
+			for (const [folderId, folderLists] of inFolder) {
+				children.push({
+					...sumOf(
+						folderId,
+						folderNames.get(folderId) ?? "Unknown folder",
+						folderLists,
+					),
+					lists: folderLists.sort(byCount),
+				});
 			}
 			return {
-				id,
-				name: spaceNames.get(id) ?? "Unknown",
+				...sumOf(id, spaceNames.get(id) ?? "Unknown", children),
+				// Completed points straight from the tasks: lists the
+				// dashboard doesn't know yet still count toward the space.
 				count: perSpaceInRange.get(id) ?? 0,
-				due: dueOf(spaceDue),
-				tasks: spaceLists.flatMap((l) => l.tasks),
-				lists: spaceLists,
+				children: children.sort(byCount),
 			};
 		})
-		.sort((a, b) => b.count - a.count || a.name.localeCompare(b.name));
+		.sort(byCount);
 
 	return {
 		today,

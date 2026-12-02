@@ -1,3 +1,4 @@
+import { Folder } from "lucide-react";
 import { useState } from "react";
 import {
 	TaskBreakdownDialog,
@@ -44,8 +45,12 @@ const DUE_PARTS = [
 	{ key: "notDone", label: "Not done", color: "var(--outcome-not-done)" },
 ] as const;
 
-// Completed tasks per space, each followed by its lists. Every row carries its
-// value, so there's no axis or tooltip to hunt through.
+// A space's row holds its lists, a folder's row its own.
+type Child = Row & { lists?: Row[] };
+
+// Completed tasks per space, each followed by its lists and folders, a
+// folder's row summing its lists below it. Every row carries its value, so
+// there's no axis or tooltip to hunt through.
 //
 // Normally the bars compare completed points across rows, on one scale. On
 // Today rows carry due-today counts instead, and each bar becomes that row's
@@ -53,7 +58,11 @@ const DUE_PARTS = [
 //
 // On Today, hovering a bar previews its tasks and clicking it opens them all
 // (except in big screen view, which is for looking at).
-export function SpaceBreakdown({ rows }: { rows: (Row & { lists: Row[] })[] }) {
+export function SpaceBreakdown({
+	rows,
+}: {
+	rows: (Row & { children: Child[] })[];
+}) {
 	const { on: bigScreen } = useBigScreen();
 	const [openId, setOpenId] = useState<string | null>(null);
 	const progress = rows.some((r) => r.due);
@@ -79,9 +88,13 @@ export function SpaceBreakdown({ rows }: { rows: (Row & { lists: Row[] })[] }) {
 			}
 		: null;
 	// Looked up by id so an open dialog follows refreshed data.
-	const opened = [total, ...rows, ...rows.flatMap((r) => r.lists)].find(
-		(r) => r && r.id === openId,
-	);
+	const children = rows.flatMap((r) => r.children);
+	const opened = [
+		total,
+		...rows,
+		...children,
+		...children.flatMap((c) => c.lists ?? []),
+	].find((r) => r && r.id === openId);
 	const onOpen = bigScreen ? undefined : (row: Row) => setOpenId(row.id);
 	return (
 		<div className="grid grid-cols-1 gap-4">
@@ -95,14 +108,37 @@ export function SpaceBreakdown({ rows }: { rows: (Row & { lists: Row[] })[] }) {
 				{rows.map((space) => (
 					<li key={space.id} className="grid grid-cols-1 gap-2">
 						<BarRow row={space} max={max} onOpen={onOpen} />
-						{space.lists.length > 0 && (
+						{space.children.length > 0 && (
 							<ul
 								className="ml-1 grid gap-2 border-l pl-3"
 								aria-label={`Lists in ${space.name}`}
 							>
-								{space.lists.map((list) => (
-									<li key={list.id}>
-										<BarRow row={list} max={max} nested onOpen={onOpen} />
+								{space.children.map((child) => (
+									<li key={child.id} className="grid gap-2">
+										<BarRow
+											row={child}
+											max={max}
+											nested
+											folder={!!child.lists}
+											onOpen={onOpen}
+										/>
+										{child.lists && child.lists.length > 0 && (
+											<ul
+												className="ml-1 grid gap-2 border-l pl-3"
+												aria-label={`Lists in ${child.name}`}
+											>
+												{child.lists.map((list) => (
+													<li key={list.id}>
+														<BarRow
+															row={list}
+															max={max}
+															nested
+															onOpen={onOpen}
+														/>
+													</li>
+												))}
+											</ul>
+										)}
 									</li>
 								))}
 							</ul>
@@ -191,15 +227,20 @@ function BarRow({
 	row,
 	max,
 	nested = false,
+	folder = false,
 	onOpen,
 }: {
 	row: Row;
 	max: number;
 	nested?: boolean;
+	// A folder's row: marked with an icon, its lists below it.
+	folder?: boolean;
 	onOpen?: (row: Row) => void;
 }) {
 	const canHover = useCanHover();
-	const bar = <BarRowContent row={row} max={max} nested={nested} />;
+	const bar = (
+		<BarRowContent row={row} max={max} nested={nested} folder={folder} />
+	);
 	if (!onOpen || !row.due || !row.tasks?.length) return bar;
 	const button = (
 		<button
@@ -235,21 +276,36 @@ function BarRowContent({
 	row,
 	max,
 	nested,
+	folder,
 }: {
 	row: Row;
 	max: number;
 	nested: boolean;
+	folder: boolean;
 }) {
-	const height = nested ? "h-1.5" : "h-2.5";
+	// A folder sits between its space and its lists.
+	const height = folder ? "h-2" : nested ? "h-1.5" : "h-2.5";
 	return (
 		<div className="grid grid-cols-1 gap-1">
 			<div
 				className={cn(
 					"flex items-baseline gap-2",
-					nested ? "text-xs text-muted-foreground" : "text-sm",
+					folder
+						? "text-xs font-medium"
+						: nested
+							? "text-xs text-muted-foreground"
+							: "text-sm",
 				)}
 			>
-				<span className="truncate">{row.name}</span>
+				<span className="flex min-w-0 items-center gap-1">
+					{folder && (
+						<Folder
+							className="size-3 shrink-0 text-muted-foreground"
+							aria-label="Folder"
+						/>
+					)}
+					<span className="truncate">{row.name}</span>
+				</span>
 				<span className="ml-auto flex shrink-0 items-baseline gap-2">
 					{row.due && (
 						<span className="text-xs text-muted-foreground tabular-nums">
