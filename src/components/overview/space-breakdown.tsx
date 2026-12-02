@@ -246,7 +246,7 @@ function BarRow({
 		<button
 			type="button"
 			onClick={() => onOpen(row)}
-			className="-m-1.5 block w-[calc(100%+0.75rem)] cursor-pointer rounded-md p-1.5 text-left hover:bg-accent focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-hidden"
+			className="-m-1.5 block w-[calc(100%+0.75rem)] group cursor-pointer rounded-md p-1.5 text-left hover:bg-muted/60 focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-hidden"
 		>
 			{bar}
 		</button>
@@ -271,6 +271,10 @@ function BarRow({
 		</Tooltip>
 	);
 }
+
+// A bar's empty track. Darker while its clickable row is hovered, so it
+// still stands out from the row's hover background.
+const TRACK = "bg-muted group-hover:bg-foreground/10";
 
 function BarRowContent({
 	row,
@@ -323,7 +327,7 @@ function BarRowContent({
 			{row.due ? (
 				row.due.total > 0 && <ProgressBar due={row.due} height={height} />
 			) : (
-				<div className={cn(height, "rounded-full bg-muted")}>
+				<div className={cn(height, "rounded-full", TRACK)}>
 					<div
 						className={cn(
 							"h-full rounded-full",
@@ -340,10 +344,7 @@ function BarRowContent({
 function ProgressBar({ due, height }: { due: Due; height: string }) {
 	return (
 		<div
-			className={cn(
-				height,
-				"flex gap-0.5 overflow-hidden rounded-full bg-muted",
-			)}
+			className={cn(height, "flex gap-0.5 overflow-hidden rounded-full", TRACK)}
 			role="img"
 			aria-label={`${due.done} done, ${due.putOff} put off, ${due.notDone} not done, ${due.open} still open, of ${due.total} due today`}
 		>
