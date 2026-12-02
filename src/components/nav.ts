@@ -1,6 +1,7 @@
 import {
 	CalendarClock,
 	FolderKanban,
+	Inbox,
 	LayoutDashboard,
 	ListChecks,
 	type LucideIcon,
@@ -9,13 +10,21 @@ import {
 } from "lucide-react";
 
 export type NavItem = {
-	to: "/" | "/throughput" | "/deadlines" | "/projects" | "/tasks" | "/settings";
+	to:
+		| "/"
+		| "/inbox"
+		| "/throughput"
+		| "/deadlines"
+		| "/projects"
+		| "/tasks"
+		| "/settings";
 	label: string;
 	icon: LucideIcon;
 };
 
 export const navItems: NavItem[] = [
 	{ to: "/", label: "Overview", icon: LayoutDashboard },
+	{ to: "/inbox", label: "Inbox", icon: Inbox },
 	{ to: "/throughput", label: "Throughput", icon: TrendingUp },
 	{ to: "/deadlines", label: "Deadlines", icon: CalendarClock },
 	{ to: "/projects", label: "Projects", icon: FolderKanban },

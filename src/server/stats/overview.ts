@@ -2,6 +2,7 @@ import "@tanstack/react-start/server-only";
 import {
 	and,
 	asc,
+	desc,
 	eq,
 	gte,
 	inArray,
@@ -740,6 +741,38 @@ export function taskRows(db: Db, ids: string[], tz: string) {
 		}))
 		.sort(byTimeOfDay)
 		.map(({ start, due, ...t }) => t);
+}
+
+// Open tasks in the Inbox space: captures waiting to be filed, newest first.
+// Every one, whoever it's assigned to.
+export function inboxTasks(db: Db, tz: string) {
+	const inbox = inboxSpaceIds(db);
+	if (!inbox.length) return [];
+	const kindOf = taskKinds(db);
+	return db
+		.select({
+			...rowColumns,
+			created: tasks.dateCreated,
+			due: tasks.dueDate,
+		})
+		.from(tasks)
+		.leftJoin(lists, eq(lists.id, tasks.listId))
+		.leftJoin(spaces, eq(spaces.id, tasks.spaceId))
+		.where(
+			and(
+				inArray(tasks.spaceId, inbox),
+				isNull(tasks.deletedAt),
+				eq(tasks.archived, false),
+				notInArray(tasks.statusType, DONE_TYPES),
+			),
+		)
+		.orderBy(desc(tasks.dateCreated))
+		.all()
+		.map((t) => ({
+			...rowOf(t, kindOf),
+			created: dayKey(t.created, tz),
+			due: t.due === null ? null : dayKey(t.due, tz),
+		}));
 }
 
 // Open tasks due before today, the longest overdue first. Waiting on someone

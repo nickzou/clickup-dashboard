@@ -4,7 +4,8 @@ import { z } from "zod";
 import { requireAuth } from "../auth";
 import { getDb } from "../db/client";
 import { env } from "../env";
-import { getOverviewStats, taskRows } from "./overview";
+import { dayKey } from "./dates";
+import { getOverviewStats, inboxTasks, taskRows } from "./overview";
 import { RANGE_KEYS } from "./ranges";
 
 export const overviewInput = z.object({
@@ -41,3 +42,14 @@ export const getTaskRows = createServerFn({ method: "POST" })
 		}),
 	)
 	.handler(({ data }) => taskRows(getDb(), [...new Set(data.ids)], env().TZ));
+
+// Every open task in the Inbox space, newest first.
+export const getInbox = createServerFn({ method: "GET" })
+	.middleware([requireAuth])
+	.handler(() => ({
+		today: dayKey(Date.now(), env().TZ),
+		tasks: inboxTasks(getDb(), env().TZ),
+	}));
+
+export const inboxQuery = () =>
+	queryOptions({ queryKey: ["inbox"], queryFn: () => getInbox() });

@@ -4,6 +4,7 @@ import { Check, ExternalLink, NotebookPen, Users } from "lucide-react";
 import type { ReactNode } from "react";
 import { useState } from "react";
 import { toast } from "sonner";
+import { syncStatusKey } from "#/components/sync-status";
 import { groupOf, STATUS_GROUPS } from "#/components/task-fields";
 import {
 	DropdownMenu,
@@ -159,7 +160,11 @@ function StatusOptions({
 		try {
 			await setStatus({ data: { taskId: task.id, status } });
 			toast.success(`${task.name} → ${status}`);
-			void queryClient.invalidateQueries({ queryKey: ["overview"] });
+			// Every view that lists or counts tasks (Overview, Inbox...).
+			void queryClient.invalidateQueries({
+				predicate: (q) =>
+					q.queryKey[0] !== syncStatusKey[0] && q.queryKey[0] !== "task-detail",
+			});
 		} catch (err) {
 			toast.error(
 				err instanceof Error ? err.message : "Couldn't change the status.",
