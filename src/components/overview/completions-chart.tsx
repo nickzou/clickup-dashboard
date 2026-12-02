@@ -104,6 +104,9 @@ export function CompletionsChart({
 	const canHover = useCanHover();
 	const [openDate, setOpenDate] = useState<string | null>(null);
 	const opened = data.find((p) => p.date === openDate);
+	const open = (p: Point | undefined) => {
+		if (!bigScreen && p && (total(p) > 0 || p.open > 0)) setOpenDate(p.date);
+	};
 	// Drawn by the topmost segment of each bar, above it.
 	const rateLabel = (key: (typeof STACK)[number]) => (props: LabelProps) => {
 		const p = data[Number(props.index)];
@@ -135,10 +138,12 @@ export function CompletionsChart({
 				<BarChart
 					data={data}
 					stackOffset="expand"
+					// Bars with only open tasks draw no segment to click: the chart
+					// opens those from the bar under the pointer. That's only known
+					// once the pointer has moved over it, so not on touch screens.
 					onClick={(state) => {
-						if (bigScreen) return;
 						const p = data[Number(state.activeIndex)];
-						if (p && (total(p) > 0 || p.open > 0)) setOpenDate(p.date);
+						if (canHover && p && total(p) === 0) open(p);
 					}}
 					margin={{ top: labeled ? 22 : 8, right: 0, left: 0, bottom: 0 }}
 				>
@@ -196,6 +201,10 @@ export function CompletionsChart({
 							shape={SHAPES[key]}
 							// The grow-in animation kept restarting and left the bars undrawn.
 							isAnimationActive={false}
+							// The clicked segment's own bar: the chart's idea of the
+							// active bar can still be the last one (after a dialog, or
+							// on a tap).
+							onClick={(item) => open(item.payload as Point)}
 						>
 							{labeled && <LabelList content={rateLabel(key)} />}
 						</Bar>
