@@ -22,6 +22,7 @@ import {
 	ChartLegendContent,
 	ChartTooltip,
 } from "#/components/ui/chart";
+import { useCanHover } from "#/hooks/use-can-hover";
 import { useBigScreen } from "#/lib/big-screen";
 import { formatLongDay, formatShortDay } from "#/lib/format";
 import { cn } from "#/lib/utils";
@@ -99,6 +100,8 @@ export function CompletionsChart({
 	// Clicking a bar opens its tasks, except in big screen view, which is for
 	// looking at. Kept by date so the dialog follows refreshed data.
 	const { on: bigScreen } = useBigScreen();
+	// On touch screens a tap opens the bar straight away, with no preview.
+	const canHover = useCanHover();
 	const [openDate, setOpenDate] = useState<string | null>(null);
 	const opened = data.find((p) => p.date === openDate);
 	// Drawn by the topmost segment of each bar, above it.
@@ -156,13 +159,15 @@ export function CompletionsChart({
 						tickFormatter={percent}
 						width={40}
 					/>
+					{/* Kept on touch screens, drawing nothing: it tracks which bar
+					    a tap lands on. */}
 					<ChartTooltip
-						cursor={{ fill: "var(--muted)", opacity: 0.6 }}
+						cursor={canHover ? { fill: "var(--muted)", opacity: 0.6 } : false}
 						// Tall lists may hang below the chart rather than squeeze.
 						allowEscapeViewBox={{ y: true }}
 						wrapperStyle={{ zIndex: 10 }}
 						content={({ active, payload }) =>
-							active ? (
+							active && canHover ? (
 								<BarTooltip
 									point={payload?.[0]?.payload as Point | undefined}
 									bucket={bucket}

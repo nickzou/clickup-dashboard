@@ -9,6 +9,7 @@ import {
 	TooltipContent,
 	TooltipTrigger,
 } from "#/components/ui/tooltip";
+import { useCanHover } from "#/hooks/use-can-hover";
 import { useBigScreen } from "#/lib/big-screen";
 import { cn } from "#/lib/utils";
 
@@ -197,19 +198,23 @@ function BarRow({
 	nested?: boolean;
 	onOpen?: (row: Row) => void;
 }) {
+	const canHover = useCanHover();
 	const bar = <BarRowContent row={row} max={max} nested={nested} />;
 	if (!onOpen || !row.due || !row.tasks?.length) return bar;
+	const button = (
+		<button
+			type="button"
+			onClick={() => onOpen(row)}
+			className="-m-1.5 block w-[calc(100%+0.75rem)] cursor-pointer rounded-md p-1.5 text-left hover:bg-accent focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-hidden"
+		>
+			{bar}
+		</button>
+	);
+	// On touch screens a tap opens the tasks straight away, with no preview.
+	if (!canHover) return button;
 	return (
 		<Tooltip>
-			<TooltipTrigger asChild>
-				<button
-					type="button"
-					onClick={() => onOpen(row)}
-					className="-m-1.5 block w-[calc(100%+0.75rem)] cursor-pointer rounded-md p-1.5 text-left hover:bg-accent focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-hidden"
-				>
-					{bar}
-				</button>
-			</TooltipTrigger>
+			<TooltipTrigger asChild>{button}</TooltipTrigger>
 			<TooltipContent
 				side="top"
 				align="start"
