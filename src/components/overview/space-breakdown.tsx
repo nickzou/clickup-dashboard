@@ -124,9 +124,7 @@ export function SpaceBreakdown({
 			)}
 			{total && (
 				<div className="border-b pb-4 font-semibold">
-					<Foldable slot={spaceSlot}>
-						<BarRow row={total} max={max} onOpen={onOpen} />
-					</Foldable>
+					<BarRow row={total} max={max} onOpen={onOpen} />
 				</div>
 			)}
 			<ul className="grid grid-cols-1 gap-4">
