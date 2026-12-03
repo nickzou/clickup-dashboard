@@ -1,5 +1,5 @@
-import { Folder } from "lucide-react";
-import { useState } from "react";
+import { ChevronRight, Folder } from "lucide-react";
+import { type ReactNode, useState } from "react";
 import {
 	TaskBreakdownDialog,
 	type TaskGroup,
@@ -11,6 +11,7 @@ import {
 	TooltipTrigger,
 } from "#/components/ui/tooltip";
 import { useCanHover } from "#/hooks/use-can-hover";
+import { useCollapsed } from "#/hooks/use-collapsed";
 import { useBigScreen } from "#/lib/big-screen";
 import { cn } from "#/lib/utils";
 
@@ -96,55 +97,112 @@ export function SpaceBreakdown({
 		...children.flatMap((c) => c.lists ?? []),
 	].find((r) => r && r.id === openId);
 	const onOpen = bigScreen ? undefined : (row: Row) => setOpenId(row.id);
+	// Spaces and folders with rows under them fold away; the choice is saved.
+	const { collapsed, toggle, setAll } = useCollapsed();
+	const foldable = [
+		...rows.filter((r) => r.children.length > 0),
+		...children.filter((c) => c.lists && c.lists.length > 0),
+	].map((r) => r.id);
+	const allFolded = foldable.every((id) => collapsed.has(id));
+	// A chevron column only where some row at that level has one.
+	const spaceSlot = rows.some((r) => r.children.length > 0);
 	return (
 		<div className="grid grid-cols-1 gap-4">
-			{progress && <Legend />}
+			{(progress || foldable.length > 0) && (
+				<div className="flex flex-wrap items-baseline gap-x-4 gap-y-1">
+					{progress && <Legend />}
+					{foldable.length > 0 && (
+						<button
+							type="button"
+							onClick={() => setAll(foldable, !allFolded)}
+							className="ml-auto cursor-pointer text-xs text-muted-foreground hover:text-foreground focus-visible:underline focus-visible:outline-hidden"
+						>
+							{allFolded ? "Expand all" : "Collapse all"}
+						</button>
+					)}
+				</div>
+			)}
 			{total && (
 				<div className="border-b pb-4 font-semibold">
-					<BarRow row={total} max={max} onOpen={onOpen} />
+					<Foldable slot={spaceSlot}>
+						<BarRow row={total} max={max} onOpen={onOpen} />
+					</Foldable>
 				</div>
 			)}
 			<ul className="grid grid-cols-1 gap-4">
-				{rows.map((space) => (
-					<li key={space.id} className="grid grid-cols-1 gap-2">
-						<BarRow row={space} max={max} onOpen={onOpen} />
-						{space.children.length > 0 && (
-							<ul
-								className="ml-1 grid gap-2 border-l pl-3"
-								aria-label={`Lists in ${space.name}`}
+				{rows.map((space) => {
+					const open = space.children.length > 0 && !collapsed.has(space.id);
+					const childSlot = space.children.some(
+						(c) => c.lists && c.lists.length > 0,
+					);
+					return (
+						<li key={space.id} className="grid grid-cols-1 gap-2">
+							<Foldable
+								slot={spaceSlot}
+								row={space}
+								rowsUnder={space.children.length}
+								open={open}
+								onToggle={toggle}
 							>
-								{space.children.map((child) => (
-									<li key={child.id} className="grid gap-2">
-										<BarRow
-											row={child}
-											max={max}
-											nested
-											folder={!!child.lists}
-											onOpen={onOpen}
-										/>
-										{child.lists && child.lists.length > 0 && (
-											<ul
-												className="ml-1 grid gap-2 border-l pl-3"
-												aria-label={`Lists in ${child.name}`}
-											>
-												{child.lists.map((list) => (
-													<li key={list.id}>
-														<BarRow
-															row={list}
-															max={max}
-															nested
-															onOpen={onOpen}
-														/>
-													</li>
-												))}
-											</ul>
-										)}
-									</li>
-								))}
-							</ul>
-						)}
-					</li>
-				))}
+								<BarRow row={space} max={max} onOpen={onOpen} />
+							</Foldable>
+							{open && (
+								<ul
+									id={`rows-${space.id}`}
+									className={cn(
+										"grid gap-2 border-l pl-3",
+										spaceSlot ? "ml-2.5" : "ml-1",
+									)}
+									aria-label={`Lists in ${space.name}`}
+								>
+									{space.children.map((child) => {
+										const lists = child.lists ?? [];
+										const childOpen =
+											lists.length > 0 && !collapsed.has(child.id);
+										return (
+											<li key={child.id} className="grid gap-2">
+												<Foldable
+													slot={childSlot}
+													small
+													row={child}
+													rowsUnder={lists.length}
+													open={childOpen}
+													onToggle={toggle}
+												>
+													<BarRow
+														row={child}
+														max={max}
+														nested
+														folder={!!child.lists}
+														onOpen={onOpen}
+													/>
+												</Foldable>
+												{childOpen && (
+													<ul
+														id={`rows-${child.id}`}
+														className="ml-2 grid gap-2 border-l pl-3"
+														aria-label={`Lists in ${child.name}`}
+													>
+														{lists.map((list) => (
+															<li key={list.id}>
+																<BarRow
+																	row={list}
+																	max={max}
+																	nested
+																	onOpen={onOpen}
+																/>
+															</li>
+														))}
+													</ul>
+												)}
+											</li>
+										);
+									})}
+								</ul>
+							)}
+						</li>
+					);
+				})}
 			</ul>
 			<TaskBreakdownDialog
 				open={!!opened?.due}
@@ -217,6 +275,59 @@ function Legend() {
 				Still open
 			</span>
 			<span>· bars show tasks due today</span>
+		</div>
+	);
+}
+
+// A row with a chevron to show or hide the rows under it. Rows with nothing
+// under them keep an empty slot (when slot is set) so their bars line up.
+function Foldable({
+	slot,
+	small = false,
+	row,
+	rowsUnder = 0,
+	open = false,
+	onToggle,
+	children,
+}: {
+	slot: boolean;
+	// A folder's chevron, sized to its smaller text.
+	small?: boolean;
+	row?: Row;
+	rowsUnder?: number;
+	open?: boolean;
+	onToggle?: (id: string) => void;
+	children: ReactNode;
+}) {
+	if (!slot) return children;
+	const size = small ? "size-4" : "size-5";
+	return (
+		<div className="flex items-start gap-2">
+			{row && rowsUnder > 0 && onToggle ? (
+				<button
+					type="button"
+					onClick={() => onToggle(row.id)}
+					aria-expanded={open}
+					aria-controls={open ? `rows-${row.id}` : undefined}
+					aria-label={`${open ? "Hide" : "Show"} ${rowsUnder} ${rowsUnder === 1 ? "row" : "rows"} in ${row.name}`}
+					title={open ? "Hide" : `Show ${rowsUnder} more`}
+					className={cn(
+						size,
+						"flex shrink-0 cursor-pointer items-center justify-center rounded-sm text-muted-foreground hover:bg-muted hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-hidden",
+					)}
+				>
+					<ChevronRight
+						className={cn(
+							small ? "size-3" : "size-3.5",
+							"transition-transform",
+							open && "rotate-90",
+						)}
+					/>
+				</button>
+			) : (
+				<span className={cn(size, "shrink-0")} aria-hidden />
+			)}
+			<div className="min-w-0 flex-1">{children}</div>
 		</div>
 	);
 }
