@@ -66,6 +66,12 @@ type DueTask = {
 	name: string;
 	part: "done" | "putOff" | "notDone" | "open" | "waiting";
 };
+// And behind a By space bar: the finished tasks that scored its points.
+type DoneTask = {
+	id: string;
+	name: string;
+	outcome: "completed" | "partial";
+};
 
 // Tasks due today by state, including ones put off to a later day. Excluded
 // outcomes and tasks waiting on someone else aren't counted at all.
@@ -153,6 +159,8 @@ export function getOverviewStats(
 	const perDay = new Map<string, number>();
 	const perSpaceInRange = new Map<string, number>();
 	const perListInRange = new Map<string, { spaceId: string; points: number }>();
+	// The tasks behind each list's points, for By space's breakdown.
+	const perListDone = new Map<string, DoneTask[]>();
 	let completedPrev = 0;
 	// Completed + partial + not done + put off in range: the completion
 	// rate's base, with open tasks due in range (below). Likewise for the
@@ -203,6 +211,12 @@ export function getOverviewStats(
 			const list = perListInRange.get(c.listId);
 			if (list) list.points += points;
 			else perListInRange.set(c.listId, { spaceId: c.spaceId, points });
+			if (outcome === "completed" || outcome === "partial") {
+				const done = { id: c.id, name: c.name, outcome };
+				const listDone = perListDone.get(c.listId);
+				if (listDone) listDone.push(done);
+				else perListDone.set(c.listId, [done]);
+			}
 		} else if (key >= prevFrom && key <= prevTo) {
 			completedPrev += points;
 		}
@@ -424,6 +438,9 @@ export function getOverviewStats(
 		count: number;
 		due: Due | undefined;
 		tasks: DueTask[];
+		// Lists only, off Today: the tasks behind the points. Folders and
+		// spaces add up their lists' in the browser, sending each task once.
+		done?: DoneTask[];
 	};
 	const byCount = (a: Row, b: Row) =>
 		b.count - a.count || a.name.localeCompare(b.name);
@@ -455,6 +472,7 @@ export function getOverviewStats(
 					count: perListInRange.get(listId)?.points ?? 0,
 					due: dueOf(dueTodayByList.get(listId)),
 					tasks: showDue ? (dueTasksByList.get(listId) ?? []) : [],
+					done: showDue ? undefined : (perListDone.get(listId) ?? []),
 				}));
 			const inFolder = new Map<string, Row[]>();
 			const children: (Row & { lists?: Row[] })[] = [];

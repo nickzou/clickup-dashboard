@@ -13,6 +13,7 @@ import {
 import { useCanHover } from "#/hooks/use-can-hover";
 import { useCollapsed } from "#/hooks/use-collapsed";
 import { useBigScreen } from "#/lib/big-screen";
+import { plural } from "#/lib/format";
 import { cn } from "#/lib/utils";
 
 type Due = {
@@ -31,6 +32,12 @@ type DueTask = {
 	part: "done" | "putOff" | "notDone" | "open" | "waiting";
 };
 
+type DoneTask = {
+	id: string;
+	name: string;
+	outcome: "completed" | "partial";
+};
+
 type Row = {
 	id: string;
 	name: string;
@@ -38,7 +45,14 @@ type Row = {
 	// Today only: tasks due today by state, and the tasks themselves.
 	due?: Due;
 	tasks?: DueTask[];
+	// Other ranges, lists only: the finished tasks behind the points.
+	done?: DoneTask[];
 };
+
+const DONE_PARTS = [
+	{ key: "completed", label: "Completed", color: "var(--outcome-completed)" },
+	{ key: "partial", label: "Partial", color: "var(--outcome-partial)" },
+] as const;
 
 const DUE_PARTS = [
 	{ key: "done", label: "Done", color: "var(--outcome-completed)" },
@@ -57,8 +71,9 @@ type Child = Row & { lists?: Row[] };
 // Today rows carry due-today counts instead, and each bar becomes that row's
 // own progress: done, not done, and the empty track for what's still open.
 //
-// On Today, hovering a bar previews its tasks and clicking it opens them all
-// (except in big screen view, which is for looking at).
+// Hovering a bar previews its tasks and clicking it opens them all (except
+// in big screen view, which is for looking at): on Today the tasks due, on
+// other ranges the finished ones that scored its points.
 export function SpaceBreakdown({
 	rows,
 }: {
@@ -97,6 +112,30 @@ export function SpaceBreakdown({
 		...children.flatMap((c) => c.lists ?? []),
 	].find((r) => r && r.id === openId);
 	const onOpen = bigScreen ? undefined : (row: Row) => setOpenId(row.id);
+	// Off Today only lists carry their done tasks; folders and spaces sum them.
+	const doneById = new Map<string, DoneTask[]>();
+	if (!progress) {
+		for (const space of rows) {
+			const spaceDone: DoneTask[] = [];
+			for (const child of space.children) {
+				const childDone = child.lists
+					? child.lists.flatMap((l) => {
+							doneById.set(l.id, l.done ?? []);
+							return l.done ?? [];
+						})
+					: (child.done ?? []);
+				doneById.set(child.id, childDone);
+				spaceDone.push(...childDone);
+			}
+			doneById.set(space.id, spaceDone);
+		}
+	}
+	const groupsOf = (row: Row) =>
+		row.due ? dueGroups(row) : doneGroups(doneById.get(row.id) ?? []);
+	const lineOf = (row: Row) =>
+		row.due
+			? dueLine(row.due)
+			: doneLine(row.count, doneById.get(row.id) ?? []);
 	// Spaces and folders with rows under them fold away; the choice is saved.
 	const { collapsed, toggle, setAll } = useCollapsed();
 	const foldable = [
@@ -124,7 +163,12 @@ export function SpaceBreakdown({
 			)}
 			{total && (
 				<div className="border-b pb-4 font-semibold">
-					<BarRow row={total} max={max} onOpen={onOpen} />
+					<BarRow
+						row={total}
+						groups={groupsOf(total)}
+						max={max}
+						onOpen={onOpen}
+					/>
 				</div>
 			)}
 			<ul className="grid grid-cols-1 gap-4">
@@ -142,7 +186,12 @@ export function SpaceBreakdown({
 								open={open}
 								onToggle={toggle}
 							>
-								<BarRow row={space} max={max} onOpen={onOpen} />
+								<BarRow
+									row={space}
+									groups={groupsOf(space)}
+									max={max}
+									onOpen={onOpen}
+								/>
 							</Foldable>
 							{open && (
 								<ul
@@ -169,6 +218,7 @@ export function SpaceBreakdown({
 												>
 													<BarRow
 														row={child}
+														groups={groupsOf(child)}
 														max={max}
 														nested
 														folder={!!child.lists}
@@ -185,6 +235,7 @@ export function SpaceBreakdown({
 															<li key={list.id}>
 																<BarRow
 																	row={list}
+																	groups={groupsOf(list)}
 																	max={max}
 																	nested
 																	onOpen={onOpen}
@@ -203,13 +254,13 @@ export function SpaceBreakdown({
 				})}
 			</ul>
 			<TaskBreakdownDialog
-				open={!!opened?.due}
+				open={!!opened}
 				onOpenChange={(o) => {
 					if (!o) setOpenId(null);
 				}}
 				title={opened?.name ?? ""}
-				description={opened?.due ? dueLine(opened.due) : ""}
-				groups={opened ? dueGroups(opened) : []}
+				description={opened ? lineOf(opened) : ""}
+				groups={opened ? groupsOf(opened) : []}
 			/>
 		</div>
 	);
@@ -221,6 +272,24 @@ function dueLine(due: Due) {
 			? `${due.done} of ${due.total} due today done (${Math.round((due.done / due.total) * 100)}%).`
 			: "Nothing due today.";
 	return due.waiting > 0 ? `${base} Waiting on others isn't counted.` : base;
+}
+
+function doneLine(points: number, done: DoneTask[]) {
+	const partial = done.filter((t) => t.outcome === "partial").length;
+	const base = `${points.toLocaleString()} ${points === 1 ? "point" : "points"} from ${plural(done.length - partial, "completed task")}`;
+	return partial > 0
+		? `${base} and ${partial} partial at half a point each.`
+		: `${base}.`;
+}
+
+// A row's finished tasks that scored, completed first.
+function doneGroups(done: DoneTask[]): TaskGroup[] {
+	return DONE_PARTS.map((p) => ({
+		key: p.key,
+		label: p.label,
+		color: p.color,
+		tasks: done.filter((t) => t.outcome === p.key),
+	}));
 }
 
 // A row's tasks due today, in the bar's order, then the open and waiting ones.
@@ -334,12 +403,15 @@ function Foldable({
 // click, when onOpen is given.
 function BarRow({
 	row,
+	groups,
 	max,
 	nested = false,
 	folder = false,
 	onOpen,
 }: {
 	row: Row;
+	// The tasks behind the bar, previewed on hover.
+	groups: TaskGroup[];
 	max: number;
 	nested?: boolean;
 	// A folder's row: marked with an icon, its lists below it.
@@ -350,7 +422,7 @@ function BarRow({
 	const bar = (
 		<BarRowContent row={row} max={max} nested={nested} folder={folder} />
 	);
-	if (!onOpen || !row.due || !row.tasks?.length) return bar;
+	if (!onOpen || !groups.some((g) => g.tasks.length > 0)) return bar;
 	const button = (
 		<button
 			type="button"
@@ -373,7 +445,7 @@ function BarRow({
 			>
 				<TaskGroupsPreview
 					title={row.name}
-					groups={dueGroups(row)}
+					groups={groups}
 					hint="Click for every task."
 				/>
 			</TooltipContent>
