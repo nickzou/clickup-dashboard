@@ -47,6 +47,9 @@ type Row = {
 	tasks?: DueTask[];
 	// Other ranges, lists only: the finished tasks behind the points.
 	done?: DoneTask[];
+	// Other ranges: the completion rate's base, as the tile's. Points over
+	// it is the row's rate.
+	base?: number;
 };
 
 const DONE_PARTS = [
@@ -151,7 +154,9 @@ export function SpaceBreakdown({
 	const lineOf = (row: Row) =>
 		row.due
 			? dueLine(row.due)
-			: doneLine(row.count, doneById.get(row.id) ?? []);
+			: [doneLine(row.count, doneById.get(row.id) ?? []), rateLine(row)]
+					.filter(Boolean)
+					.join(" ");
 	// Spaces and folders with rows under them fold away; the choice is saved.
 	const { collapsed, toggle, setAll } = useCollapsed();
 	const foldable = [
@@ -303,6 +308,18 @@ function dueLine(due: Due) {
 			? `${due.done} of ${due.total} due today done (${Math.round((due.done / due.total) * 100)}%).`
 			: "Nothing due today.";
 	return due.waiting > 0 ? `${base} Waiting on others isn't counted.` : base;
+}
+
+// A row's completion rate, as the tile's, off Today.
+function rateOf(row: Row) {
+	return row.base ? row.count / row.base : null;
+}
+
+function rateLine(row: Row) {
+	const rate = rateOf(row);
+	return rate === null
+		? ""
+		: `Completion rate ${Math.round(rate * 100)}%, of ${plural(row.base ?? 0, "task")} finished, put off or due.`;
 }
 
 function doneLine(points: number, done: DoneTask[]) {
@@ -522,7 +539,8 @@ function ShareStrip({
 	return (
 		<div className="flex w-full gap-0.5">
 			{shown.map(({ row, color, groups }, i) => {
-				const label = `${row.name}: ${plural(row.count, "point")}, ${shareText(row.count / grand)}`;
+				const rate = rateOf(row);
+				const label = `${row.name}: ${plural(row.count, "point")}, ${shareText(row.count / grand)} share${rate === null ? "" : `, ${Math.round(rate * 100)}% done`}`;
 				const clickable = !!onOpen && groups.some((g) => g.tasks.length > 0);
 				const style = { flex: `${row.count} 1 0`, minWidth: 3 };
 				const bar = (
@@ -573,7 +591,9 @@ function ShareStrip({
 								{row.name}
 							</div>
 							<div className="text-muted-foreground tabular-nums">
-								{plural(row.count, "point")} · {shareText(row.count / grand)}
+								{plural(row.count, "point")} · {shareText(row.count / grand)}{" "}
+								share
+								{rate !== null && ` · ${Math.round(rate * 100)}% done`}
 							</div>
 							{clickable && (
 								<div className="mt-1 text-muted-foreground">
@@ -648,7 +668,9 @@ function BarRowContent({
 					)}
 					{grand !== undefined && grand > 0 && (
 						<span className="text-xs text-muted-foreground tabular-nums">
-							{shareText(row.count / grand)}
+							{rateOf(row) !== null &&
+								`${Math.round((rateOf(row) ?? 0) * 100)}% done · `}
+							{shareText(row.count / grand)} share
 						</span>
 					)}
 					<span className="font-medium tabular-nums">

@@ -161,6 +161,16 @@ export function getOverviewStats(
 	const perListInRange = new Map<string, { spaceId: string; points: number }>();
 	// The tasks behind each list's points, for By space's breakdown.
 	const perListDone = new Map<string, DoneTask[]>();
+	// Each list's and space's completion rate base, as the tile's: finished
+	// or put off in range, plus open tasks due in it.
+	const baseByList = new Map<string, { spaceId: string; n: number }>();
+	const baseBySpace = new Map<string, number>();
+	const addBase = (spaceId: string, listId: string) => {
+		const list = baseByList.get(listId);
+		if (list) list.n++;
+		else baseByList.set(listId, { spaceId, n: 1 });
+		baseBySpace.set(spaceId, (baseBySpace.get(spaceId) ?? 0) + 1);
+	};
 	let completedPrev = 0;
 	// Completed + partial + not done + put off in range: the completion
 	// rate's base, with open tasks due in range (below). Likewise for the
@@ -195,6 +205,7 @@ export function getOverviewStats(
 		const points = POINTS[outcome];
 		if (inRange) {
 			resolvedInRange++;
+			addBase(c.spaceId, c.listId);
 			const day = perDayOutcome.get(key) ?? emptyOutcomeCounts();
 			day[outcome]++;
 			perDayOutcome.set(key, day);
@@ -230,6 +241,7 @@ export function getOverviewStats(
 		if (p.day < from || p.day > to) continue;
 		outcomes.putOff++;
 		resolvedInRange++;
+		addBase(p.spaceId, p.listId);
 		const day = perDayOutcome.get(p.day) ?? emptyOutcomeCounts();
 		day.putOff++;
 		perDayOutcome.set(p.day, day);
@@ -283,6 +295,7 @@ export function getOverviewStats(
 			url: tasks.url,
 			status: tasks.status,
 			statusColor: tasks.statusColor,
+			spaceId: tasks.spaceId,
 			listId: tasks.listId,
 			due: tasks.dueDate,
 			updated: tasks.dateUpdated,
@@ -302,6 +315,7 @@ export function getOverviewStats(
 		const day = dayKey(t.due, tz);
 		if (day >= from && day <= to) {
 			openInRange++;
+			addBase(t.spaceId, t.listId);
 			const point = seriesByDate.get(bucket === "week" ? weekStart(day) : day);
 			if (point) {
 				point.open++;
@@ -418,14 +432,15 @@ export function getOverviewStats(
 	const showDue = range === "today";
 	const spaceIds = new Set(perSpaceInRange.keys());
 	const listIds = new Set(perListInRange.keys());
-	if (showDue) {
-		for (const [listId, l] of dueTodayByList) {
-			spaceIds.add(l.spaceId);
-			listIds.add(listId);
-		}
+	// Likewise, off Today, lists with tasks due in range but nothing scored:
+	// their 0% belongs in the rates.
+	for (const [listId, l] of showDue ? dueTodayByList : baseByList) {
+		spaceIds.add(l.spaceId);
+		listIds.add(listId);
 	}
 	const listSpace = (listId: string) =>
-		perListInRange.get(listId)?.spaceId ?? dueTodayByList.get(listId)?.spaceId;
+		perListInRange.get(listId)?.spaceId ??
+		(showDue ? dueTodayByList : baseByList).get(listId)?.spaceId;
 	const dueOf = (d?: Due): Due | undefined => {
 		if (!showDue) return undefined;
 		const { done, notDone, putOff, open, total, waiting } = d ?? emptyDue();
@@ -441,6 +456,8 @@ export function getOverviewStats(
 		// Lists only, off Today: the tasks behind the points. Folders and
 		// spaces add up their lists' in the browser, sending each task once.
 		done?: DoneTask[];
+		// Off Today: the completion rate's base, so count / base is the rate.
+		base?: number;
 	};
 	const byCount = (a: Row, b: Row) =>
 		b.count - a.count || a.name.localeCompare(b.name);
@@ -456,6 +473,7 @@ export function getOverviewStats(
 			count: rows.reduce((n, r) => n + r.count, 0),
 			due: dueOf(due),
 			tasks: rows.flatMap((r) => r.tasks),
+			base: showDue ? undefined : rows.reduce((n, r) => n + (r.base ?? 0), 0),
 		};
 	};
 
@@ -473,6 +491,7 @@ export function getOverviewStats(
 					due: dueOf(dueTodayByList.get(listId)),
 					tasks: showDue ? (dueTasksByList.get(listId) ?? []) : [],
 					done: showDue ? undefined : (perListDone.get(listId) ?? []),
+					base: showDue ? undefined : (baseByList.get(listId)?.n ?? 0),
 				}));
 			const inFolder = new Map<string, Row[]>();
 			const children: (Row & { lists?: Row[] })[] = [];
@@ -495,6 +514,7 @@ export function getOverviewStats(
 				// Completed points straight from the tasks: lists the
 				// dashboard doesn't know yet still count toward the space.
 				count: perSpaceInRange.get(id) ?? 0,
+				base: showDue ? undefined : (baseBySpace.get(id) ?? 0),
 				children: children.sort(byCount),
 			};
 		})
