@@ -87,12 +87,18 @@ export function SpaceBreakdown({
 	const progress = rows.some((r) => r.due);
 	const max = Math.max(1, ...rows.map((r) => r.count));
 	// Off Today: each row's share of all points in the range, and each
-	// space's color in the strip above the rows. Past the palette, gray.
+	// space's color in the strip above the rows: by name, then any space
+	// not in the list (the Inbox) after them, so none is ever gray.
 	const grand = progress ? undefined : rows.reduce((n, r) => n + r.count, 0);
-	const colorOf = (id: string) => {
-		const i = spaces.findIndex((s) => s.id === id);
-		return i >= 0 && i < SPACE_COLORS ? `var(--space-${i + 1})` : OTHER_COLOR;
-	};
+	const colorOrder = [
+		...spaces.map((s) => s.id),
+		...rows
+			.filter((r) => !spaces.some((s) => s.id === r.id))
+			.sort((a, b) => a.name.localeCompare(b.name))
+			.map((r) => r.id),
+	];
+	const colorOf = (id: string) =>
+		`var(--space-${(colorOrder.indexOf(id) % SPACE_COLORS) + 1})`;
 	// On Today, a total row sums every space so the day's size reads at once.
 	const total: Row | null = progress
 		? {
@@ -491,9 +497,8 @@ function BarRow({
 	);
 }
 
-// Each space's slot in the strip, then gray for any past the palette.
+// The palette's size. Past it colors repeat rather than fall back to gray.
 const SPACE_COLORS = 8;
-const OTHER_COLOR = "var(--muted-foreground)";
 
 function shareText(share: number) {
 	if (share > 0 && share < 0.005) return "<1%";
