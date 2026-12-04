@@ -1,5 +1,5 @@
 import { ChevronRight, Folder } from "lucide-react";
-import { type ReactNode, useState } from "react";
+import { Fragment, type ReactNode, useState } from "react";
 import {
 	TaskBreakdownDialog,
 	type TaskGroup,
@@ -76,13 +76,23 @@ type Child = Row & { lists?: Row[] };
 // other ranges the finished ones that scored its points.
 export function SpaceBreakdown({
 	rows,
+	spaces,
 }: {
 	rows: (Row & { children: Child[] })[];
+	// Every space by name: fixes each one's color, whatever its rank.
+	spaces: { id: string; name: string }[];
 }) {
 	const { on: bigScreen } = useBigScreen();
 	const [openId, setOpenId] = useState<string | null>(null);
 	const progress = rows.some((r) => r.due);
 	const max = Math.max(1, ...rows.map((r) => r.count));
+	// Off Today: each row's share of all points in the range, and each
+	// space's color in the strip above the rows. Past the palette, gray.
+	const grand = progress ? undefined : rows.reduce((n, r) => n + r.count, 0);
+	const colorOf = (id: string) => {
+		const i = spaces.findIndex((s) => s.id === id);
+		return i >= 0 && i < SPACE_COLORS ? `var(--space-${i + 1})` : OTHER_COLOR;
+	};
 	// On Today, a total row sums every space so the day's size reads at once.
 	const total: Row | null = progress
 		? {
@@ -161,6 +171,17 @@ export function SpaceBreakdown({
 					)}
 				</div>
 			)}
+			{!progress && grand !== undefined && grand > 0 && rows.length > 1 && (
+				<ShareStrip
+					segments={rows.map((r) => ({
+						row: r,
+						color: colorOf(r.id),
+						groups: groupsOf(r),
+					}))}
+					grand={grand}
+					onOpen={onOpen}
+				/>
+			)}
 			{total && (
 				<div className="border-b pb-4 font-semibold">
 					<BarRow
@@ -190,6 +211,8 @@ export function SpaceBreakdown({
 									row={space}
 									groups={groupsOf(space)}
 									max={max}
+									grand={grand}
+									color={progress ? undefined : colorOf(space.id)}
 									onOpen={onOpen}
 								/>
 							</Foldable>
@@ -220,6 +243,7 @@ export function SpaceBreakdown({
 														row={child}
 														groups={groupsOf(child)}
 														max={max}
+														grand={grand}
 														nested
 														folder={!!child.lists}
 														onOpen={onOpen}
@@ -237,6 +261,7 @@ export function SpaceBreakdown({
 																	row={list}
 																	groups={groupsOf(list)}
 																	max={max}
+																	grand={grand}
 																	nested
 																	onOpen={onOpen}
 																/>
@@ -405,6 +430,8 @@ function BarRow({
 	row,
 	groups,
 	max,
+	grand,
+	color,
 	nested = false,
 	folder = false,
 	onOpen,
@@ -413,6 +440,10 @@ function BarRow({
 	// The tasks behind the bar, previewed on hover.
 	groups: TaskGroup[];
 	max: number;
+	// All points in the range, for the row's share. Off Today only.
+	grand?: number;
+	// A space's color in the share strip, shown as a swatch.
+	color?: string;
 	nested?: boolean;
 	// A folder's row: marked with an icon, its lists below it.
 	folder?: boolean;
@@ -420,7 +451,14 @@ function BarRow({
 }) {
 	const canHover = useCanHover();
 	const bar = (
-		<BarRowContent row={row} max={max} nested={nested} folder={folder} />
+		<BarRowContent
+			row={row}
+			max={max}
+			grand={grand}
+			color={color}
+			nested={nested}
+			folder={folder}
+		/>
 	);
 	if (!onOpen || !groups.some((g) => g.tasks.length > 0)) return bar;
 	const button = (
@@ -453,6 +491,98 @@ function BarRow({
 	);
 }
 
+// Each space's slot in the strip, then gray for any past the palette.
+const SPACE_COLORS = 8;
+const OTHER_COLOR = "var(--muted-foreground)";
+
+function shareText(share: number) {
+	if (share > 0 && share < 0.005) return "<1%";
+	return `${Math.round(share * 100)}%`;
+}
+
+// The range's points split by space in one bar, biggest first, so the whole
+// reads at once. Like the rows, a segment previews its tasks on hover and
+// opens them on click.
+function ShareStrip({
+	segments,
+	grand,
+	onOpen,
+}: {
+	segments: { row: Row; color: string; groups: TaskGroup[] }[];
+	grand: number;
+	onOpen?: (row: Row) => void;
+}) {
+	const canHover = useCanHover();
+	const shown = segments.filter((s) => s.row.count > 0);
+	return (
+		<div className="flex w-full gap-0.5">
+			{shown.map(({ row, color, groups }, i) => {
+				const label = `${row.name}: ${plural(row.count, "point")}, ${shareText(row.count / grand)}`;
+				const clickable = !!onOpen && groups.some((g) => g.tasks.length > 0);
+				const style = { flex: `${row.count} 1 0`, minWidth: 3 };
+				const bar = (
+					<span
+						className={cn(
+							"block h-3 transition-opacity group-hover:opacity-75",
+							i === 0 && "rounded-l-full",
+							i === shown.length - 1 && "rounded-r-full",
+						)}
+						style={{ background: color }}
+					/>
+				);
+				// A padded hit target, taller than the bar it holds.
+				const segment = clickable ? (
+					<button
+						type="button"
+						onClick={() => onOpen(row)}
+						aria-label={label}
+						className="group block cursor-pointer py-1 focus-visible:outline-hidden focus-visible:[&>span]:ring-2 focus-visible:[&>span]:ring-ring"
+						style={style}
+					>
+						{bar}
+					</button>
+				) : (
+					<div
+						className="group py-1"
+						style={style}
+						role="img"
+						aria-label={label}
+					>
+						{bar}
+					</div>
+				);
+				if (!canHover) return <Fragment key={row.id}>{segment}</Fragment>;
+				return (
+					<Tooltip key={row.id}>
+						<TooltipTrigger asChild>{segment}</TooltipTrigger>
+						<TooltipContent
+							side="top"
+							className="border border-border/50 bg-background px-2.5 py-1.5 text-foreground shadow-xl [&_svg]:hidden"
+						>
+							<div className="flex items-center gap-1.5 font-medium">
+								<span
+									className="size-2 rounded-full"
+									style={{ background: color }}
+									aria-hidden
+								/>
+								{row.name}
+							</div>
+							<div className="text-muted-foreground tabular-nums">
+								{plural(row.count, "point")} · {shareText(row.count / grand)}
+							</div>
+							{clickable && (
+								<div className="mt-1 text-muted-foreground">
+									Click for every task.
+								</div>
+							)}
+						</TooltipContent>
+					</Tooltip>
+				);
+			})}
+		</div>
+	);
+}
+
 // A bar's empty track. Darker while its clickable row is hovered, so it
 // still stands out from the row's hover background.
 const TRACK = "bg-muted group-hover:bg-foreground/10";
@@ -460,11 +590,15 @@ const TRACK = "bg-muted group-hover:bg-foreground/10";
 function BarRowContent({
 	row,
 	max,
+	grand,
+	color,
 	nested,
 	folder,
 }: {
 	row: Row;
 	max: number;
+	grand?: number;
+	color?: string;
 	nested: boolean;
 	folder: boolean;
 }) {
@@ -483,6 +617,13 @@ function BarRowContent({
 				)}
 			>
 				<span className="flex min-w-0 items-center gap-1">
+					{color && (
+						<span
+							className="mr-0.5 size-2 shrink-0 rounded-full"
+							style={{ background: color }}
+							aria-hidden
+						/>
+					)}
 					{folder && (
 						<Folder
 							className="size-3 shrink-0 text-muted-foreground"
@@ -498,6 +639,11 @@ function BarRowContent({
 								? `${row.due.done}/${row.due.total} due · ${Math.round((row.due.done / row.due.total) * 100)}%`
 								: "nothing due today"}
 							{row.due.waiting > 0 && ` · ${row.due.waiting} waiting`}
+						</span>
+					)}
+					{grand !== undefined && grand > 0 && (
+						<span className="text-xs text-muted-foreground tabular-nums">
+							{shareText(row.count / grand)}
 						</span>
 					)}
 					<span className="font-medium tabular-nums">

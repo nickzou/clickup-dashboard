@@ -33,6 +33,15 @@
   --heat-2: #5598e7;
   --heat-3: #256abf;
   --heat-4: #104281;
+  /* Space identity, by name order (validated categorical set). */
+  --space-1: #257de0;
+  --space-2: #f47230;
+  --space-3: #00b894;
+  --space-4: #f2a600;
+  --space-5: #ee7fac;
+  --space-6: #008a17;
+  --space-7: #6a4ce2;
+  --space-8: #ec4647;
   --outcome-completed: #2a78d6;
   --outcome-partial: #1baf7a;
   --outcome-put-off: #9b5de5;
@@ -79,6 +88,15 @@
   --heat-2: #2a78d6;
   --heat-3: #5598e7;
   --heat-4: #9ec5f4;
+  /* Space identity, by name order (validated categorical set). */
+  --space-1: #338ced;
+  --space-2: #e76624;
+  --space-3: #00a888;
+  --space-4: #d28e05;
+  --space-5: #e24d8b;
+  --space-6: #0aac23;
+  --space-7: #9887ef;
+  --space-8: #eb6263;
   --outcome-completed: #3987e5;
   --outcome-partial: #199e70;
   --outcome-put-off: #a36ef0;

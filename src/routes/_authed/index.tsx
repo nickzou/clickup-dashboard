@@ -48,7 +48,7 @@ function OverviewPage() {
 	const rate = percent(kpis.completionRate);
 	const ratePrev = percent(kpis.completionRatePrev);
 	const bySpace = data.bySpace.length ? (
-		<SpaceBreakdown rows={data.bySpace} />
+		<SpaceBreakdown rows={data.bySpace} spaces={data.spaces} />
 	) : (
 		<p className="text-sm text-muted-foreground">
 			Nothing completed in this range.
@@ -210,7 +210,9 @@ function OverviewPage() {
 					<Card>
 						<CardHeader>
 							<CardTitle>By space</CardTitle>
-							<CardDescription>Completed over {range.text}</CardDescription>
+							<CardDescription>
+								Points completed over {range.text}, and each space's share
+							</CardDescription>
 						</CardHeader>
 						<CardContent>{bySpace}</CardContent>
 					</Card>
