@@ -70,9 +70,10 @@ type Child = Row & { lists?: Row[] };
 // folder's row summing its lists below it. Every row carries its value, so
 // there's no axis or tooltip to hunt through.
 //
-// Normally the bars compare completed points across rows, on one scale. On
-// Today rows carry due-today counts instead, and each bar becomes that row's
-// own progress: done, not done, and the empty track for what's still open.
+// Off Today each row has two bars: its share of the range's points and its
+// completion rate. On Today rows carry due-today counts instead, and the bar
+// becomes that row's own progress: done, not done, and the empty track for
+// what's still open.
 //
 // Hovering a bar previews its tasks and clicking it opens them all (except
 // in big screen view, which is for looking at): on Today the tasks due, on
@@ -224,6 +225,7 @@ export function SpaceBreakdown({
 									max={max}
 									grand={grand}
 									color={progress ? undefined : colorOf(space.id)}
+									barColor={colorOf(space.id)}
 									onOpen={onOpen}
 								/>
 							</Foldable>
@@ -255,6 +257,7 @@ export function SpaceBreakdown({
 														groups={groupsOf(child)}
 														max={max}
 														grand={grand}
+														barColor={colorOf(space.id)}
 														nested
 														folder={!!child.lists}
 														onOpen={onOpen}
@@ -273,6 +276,7 @@ export function SpaceBreakdown({
 																	groups={groupsOf(list)}
 																	max={max}
 																	grand={grand}
+																	barColor={colorOf(space.id)}
 																	nested
 																	onOpen={onOpen}
 																/>
@@ -455,6 +459,7 @@ function BarRow({
 	max,
 	grand,
 	color,
+	barColor,
 	nested = false,
 	folder = false,
 	onOpen,
@@ -467,6 +472,8 @@ function BarRow({
 	grand?: number;
 	// A space's color in the share strip, shown as a swatch.
 	color?: string;
+	// Off Today: the share bar's color, its space's.
+	barColor?: string;
 	nested?: boolean;
 	// A folder's row: marked with an icon, its lists below it.
 	folder?: boolean;
@@ -479,6 +486,7 @@ function BarRow({
 			max={max}
 			grand={grand}
 			color={color}
+			barColor={barColor}
 			nested={nested}
 			folder={folder}
 		/>
@@ -617,6 +625,7 @@ function BarRowContent({
 	max,
 	grand,
 	color,
+	barColor,
 	nested,
 	folder,
 }: {
@@ -624,6 +633,7 @@ function BarRowContent({
 	max: number;
 	grand?: number;
 	color?: string;
+	barColor?: string;
 	nested: boolean;
 	folder: boolean;
 }) {
@@ -666,13 +676,6 @@ function BarRowContent({
 							{row.due.waiting > 0 && ` · ${row.due.waiting} waiting`}
 						</span>
 					)}
-					{grand !== undefined && grand > 0 && (
-						<span className="text-xs text-muted-foreground tabular-nums">
-							{rateOf(row) !== null &&
-								`${Math.round((rateOf(row) ?? 0) * 100)}% done · `}
-							{shareText(row.count / grand)} share
-						</span>
-					)}
 					<span className="font-medium tabular-nums">
 						{row.count.toLocaleString()}
 					</span>
@@ -680,6 +683,14 @@ function BarRowContent({
 			</div>
 			{row.due ? (
 				row.due.total > 0 && <ProgressBar due={row.due} height={height} />
+			) : grand !== undefined && grand > 0 ? (
+				<ShareAndRate
+					row={row}
+					grand={grand}
+					color={barColor ?? "var(--chart-1)"}
+					height={folder ? "h-1.5" : nested ? "h-1" : "h-2"}
+					nested={nested}
+				/>
 			) : (
 				<div className={cn(height, "rounded-full", TRACK)}>
 					<div
@@ -691,6 +702,52 @@ function BarRowContent({
 					/>
 				</div>
 			)}
+		</div>
+	);
+}
+
+// Off Today, two bars close together, each labeled: the row's share of all
+// points in the range, in its space's color, and how much of its own work
+// got done, its completion rate.
+function ShareAndRate({
+	row,
+	grand,
+	color,
+	height,
+	nested,
+}: {
+	row: Row;
+	grand: number;
+	color: string;
+	height: string;
+	nested: boolean;
+}) {
+	const share = row.count / grand;
+	const rate = rateOf(row);
+	const bars = [
+		{ key: "share", width: share, color, label: `${shareText(share)} share` },
+		{
+			key: "done",
+			width: rate ?? 0,
+			color: "var(--outcome-completed)",
+			label: rate === null ? "nothing due" : `${Math.round(rate * 100)}% done`,
+		},
+	];
+	return (
+		<div className="grid grid-cols-[1fr_auto] items-center gap-x-2 gap-y-0.5">
+			{bars.map((b) => (
+				<Fragment key={b.key}>
+					<div className={cn(height, "rounded-full", TRACK)}>
+						<div
+							className={cn("h-full rounded-full", nested && "opacity-70")}
+							style={{ width: `${b.width * 100}%`, background: b.color }}
+						/>
+					</div>
+					<span className="w-[4.75rem] text-[11px] leading-3 text-muted-foreground tabular-nums">
+						{b.label}
+					</span>
+				</Fragment>
+			))}
 		</div>
 	);
 }
