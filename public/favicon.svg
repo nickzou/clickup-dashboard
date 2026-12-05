@@ -1,1 +1,32 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><rect width="24" height="24" rx="5.5" fill="#1447e6"/><g transform="translate(3.6 3.6) scale(0.7)"><g fill="none" stroke="#ffffff" stroke-linecap="round" stroke-linejoin="round" stroke-width="2"><path d="M2 6c.6.5 1.2 1 2.5 1C7 7 7 5 9.5 5c2.6 0 2.4 2 5 2 2.5 0 2.5-2 5-2 1.3 0 1.9.5 2.5 1"/><path d="M2 12c.6.5 1.2 1 2.5 1 2.5 0 2.5-2 5-2 2.6 0 2.4 2 5 2 2.5 0 2.5-2 5-2 1.3 0 1.9.5 2.5 1"/><path d="M2 18c.6.5 1.2 1 2.5 1 2.5 0 2.5-2 5-2 2.6 0 2.4 2 5 2 2.5 0 2.5-2 5-2 1.3 0 1.9.5 2.5 1"/></g></g></svg>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64">
+<defs>
+<linearGradient id="bg" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#4338ca"/><stop offset=".55" stop-color="#2563eb"/><stop offset="1" stop-color="#0891b2"/></linearGradient>
+<linearGradient id="white" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#ffffff"/><stop offset="1" stop-color="#e0e7ff"/></linearGradient>
+<linearGradient id="cyan" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#a5f3fc"/><stop offset="1" stop-color="#67e8f9"/></linearGradient>
+<linearGradient id="magenta" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#f5b8fb"/><stop offset="1" stop-color="#e070f0"/></linearGradient>
+<linearGradient id="top-side" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#aab6fb"/><stop offset="1" stop-color="#8293f5"/></linearGradient>
+<linearGradient id="right-side" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#6670ee"/><stop offset="1" stop-color="#4338ca"/></linearGradient>
+</defs>
+<rect width="64" height="64" rx="14" fill="url(#bg)"/>
+<polygon points="7.25,4.00 39.07,13.83 35.54,14.92 3.72,5.09" fill="url(#top-side)"/>
+<polygon points="39.07,13.83 39.07,41.17 35.54,42.27 35.54,14.92" fill="url(#right-side)"/>
+<polygon points="3.72,5.09 35.54,14.92 35.54,42.27 3.72,32.43" fill="url(#magenta)"/>
+<polygon points="41.01,14.43 60.28,20.39 58.34,20.99 39.07,15.03" fill="url(#top-side)"/>
+<polygon points="60.28,20.39 60.28,32.75 58.34,33.35 58.34,20.99" fill="url(#right-side)"/>
+<polygon points="39.07,15.03 58.34,20.99 58.34,33.35 39.07,27.40" fill="url(#white)"/>
+<polygon points="41.01,29.41 60.28,35.36 54.80,37.06 35.54,31.10" fill="url(#top-side)"/>
+<polygon points="60.28,35.36 60.28,47.73 54.80,49.42 54.80,37.06" fill="url(#right-side)"/>
+<polygon points="35.54,31.10 54.80,37.06 54.80,49.42 35.54,43.47" fill="url(#cyan)"/>
+<polygon points="7.25,33.96 19.05,37.60 17.64,38.04 5.84,34.39" fill="url(#top-side)"/>
+<polygon points="19.05,37.60 19.05,47.11 17.64,47.55 17.64,38.04" fill="url(#right-side)"/>
+<polygon points="5.84,34.39 17.64,38.04 17.64,47.55 5.84,43.90" fill="url(#white)"/>
+<polygon points="21.00,38.20 32.80,41.85 28.38,43.21 16.58,39.57" fill="url(#top-side)"/>
+<polygon points="32.80,41.85 32.80,51.36 28.38,52.72 28.38,43.21" fill="url(#right-side)"/>
+<polygon points="16.58,39.57 28.38,43.21 28.38,52.72 16.58,49.08" fill="url(#white)"/>
+<polygon points="34.74,42.45 46.54,46.10 43.89,46.92 32.09,43.27" fill="url(#top-side)"/>
+<polygon points="46.54,46.10 46.54,55.61 43.89,56.43 43.89,46.92" fill="url(#right-side)"/>
+<polygon points="32.09,43.27 43.89,46.92 43.89,56.43 32.09,52.78" fill="url(#white)"/>
+<polygon points="48.48,46.70 60.28,50.34 56.57,51.49 44.77,47.84" fill="url(#top-side)"/>
+<polygon points="60.28,50.34 60.28,59.85 56.57,61.00 56.57,51.49" fill="url(#right-side)"/>
+<polygon points="44.77,47.84 56.57,51.49 56.57,61.00 44.77,57.35" fill="url(#white)"/>
+</svg>
