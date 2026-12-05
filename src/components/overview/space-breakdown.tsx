@@ -32,10 +32,10 @@ type DueTask = {
 	part: "done" | "putOff" | "notDone" | "open" | "waiting";
 };
 
-type DoneTask = {
+type RangeTask = {
 	id: string;
 	name: string;
-	outcome: "completed" | "partial";
+	outcome: "completed" | "partial" | "notDone" | "putOff" | "open";
 };
 
 type Row = {
@@ -46,15 +46,29 @@ type Row = {
 	due?: Due;
 	tasks?: DueTask[];
 	// Other ranges, lists only: the finished tasks behind the points.
-	done?: DoneTask[];
+	inRange?: RangeTask[];
 	// Other ranges: the completion rate's base, as the tile's. Points over
 	// it is the row's rate.
 	base?: number;
 };
 
-const DONE_PARTS = [
+// Off Today, a bar's tasks: what scored, then below it what didn't.
+const RANGE_PARTS = [
 	{ key: "completed", label: "Completed", color: "var(--outcome-completed)" },
 	{ key: "partial", label: "Partial", color: "var(--outcome-partial)" },
+	{
+		key: "putOff",
+		label: "Put off",
+		color: "var(--outcome-put-off)",
+		section: "Didn't get done",
+	},
+	{
+		key: "notDone",
+		label: "Not done",
+		color: "var(--outcome-not-done)",
+		section: "Didn't get done",
+	},
+	{ key: "open", label: "Still open", color: null, section: "Didn't get done" },
 ] as const;
 
 const DUE_PARTS = [
@@ -133,17 +147,17 @@ export function SpaceBreakdown({
 	].find((r) => r && r.id === openId);
 	const onOpen = bigScreen ? undefined : (row: Row) => setOpenId(row.id);
 	// Off Today only lists carry their done tasks; folders and spaces sum them.
-	const doneById = new Map<string, DoneTask[]>();
+	const doneById = new Map<string, RangeTask[]>();
 	if (!progress) {
 		for (const space of rows) {
-			const spaceDone: DoneTask[] = [];
+			const spaceDone: RangeTask[] = [];
 			for (const child of space.children) {
 				const childDone = child.lists
 					? child.lists.flatMap((l) => {
-							doneById.set(l.id, l.done ?? []);
-							return l.done ?? [];
+							doneById.set(l.id, l.inRange ?? []);
+							return l.inRange ?? [];
 						})
-					: (child.done ?? []);
+					: (child.inRange ?? []);
 				doneById.set(child.id, childDone);
 				spaceDone.push(...childDone);
 			}
@@ -326,21 +340,23 @@ function rateLine(row: Row) {
 		: `Completion rate ${Math.round(rate * 100)}%, of ${plural(row.base ?? 0, "task")} finished, put off or due.`;
 }
 
-function doneLine(points: number, done: DoneTask[]) {
-	const partial = done.filter((t) => t.outcome === "partial").length;
-	const base = `${points.toLocaleString()} ${points === 1 ? "point" : "points"} from ${plural(done.length - partial, "completed task")}`;
+function doneLine(points: number, tasks: RangeTask[]) {
+	const completed = tasks.filter((t) => t.outcome === "completed").length;
+	const partial = tasks.filter((t) => t.outcome === "partial").length;
+	const base = `${points.toLocaleString()} ${points === 1 ? "point" : "points"} from ${plural(completed, "completed task")}`;
 	return partial > 0
 		? `${base} and ${partial} partial at half a point each.`
 		: `${base}.`;
 }
 
 // A row's finished tasks that scored, completed first.
-function doneGroups(done: DoneTask[]): TaskGroup[] {
-	return DONE_PARTS.map((p) => ({
+function doneGroups(tasks: RangeTask[]): TaskGroup[] {
+	return RANGE_PARTS.map((p) => ({
 		key: p.key,
 		label: p.label,
 		color: p.color,
-		tasks: done.filter((t) => t.outcome === p.key),
+		section: "section" in p ? p.section : undefined,
+		tasks: tasks.filter((t) => t.outcome === p.key),
 	}));
 }
 

@@ -66,11 +66,12 @@ type DueTask = {
 	name: string;
 	part: "done" | "putOff" | "notDone" | "open" | "waiting";
 };
-// And behind a By space bar: the finished tasks that scored its points.
-type DoneTask = {
+// And behind a By space bar: every task in its completion rate's base,
+// the ones that scored its points and the ones that didn't.
+type RangeTask = {
 	id: string;
 	name: string;
-	outcome: "completed" | "partial";
+	outcome: "completed" | "partial" | "notDone" | "putOff" | "open";
 };
 
 // Tasks due today by state, including ones put off to a later day. Excluded
@@ -159,16 +160,20 @@ export function getOverviewStats(
 	const perDay = new Map<string, number>();
 	const perSpaceInRange = new Map<string, number>();
 	const perListInRange = new Map<string, { spaceId: string; points: number }>();
-	// The tasks behind each list's points, for By space's breakdown.
-	const perListDone = new Map<string, DoneTask[]>();
 	// Each list's and space's completion rate base, as the tile's: finished
-	// or put off in range, plus open tasks due in it.
-	const baseByList = new Map<string, { spaceId: string; n: number }>();
+	// or put off in range, plus open tasks due in it. And the tasks
+	// themselves per list, for By space's breakdown.
+	const baseByList = new Map<
+		string,
+		{ spaceId: string; n: number; tasks: RangeTask[] }
+	>();
 	const baseBySpace = new Map<string, number>();
-	const addBase = (spaceId: string, listId: string) => {
+	const addBase = (spaceId: string, listId: string, task: RangeTask) => {
 		const list = baseByList.get(listId);
-		if (list) list.n++;
-		else baseByList.set(listId, { spaceId, n: 1 });
+		if (list) {
+			list.n++;
+			list.tasks.push(task);
+		} else baseByList.set(listId, { spaceId, n: 1, tasks: [task] });
 		baseBySpace.set(spaceId, (baseBySpace.get(spaceId) ?? 0) + 1);
 	};
 	let completedPrev = 0;
@@ -205,7 +210,7 @@ export function getOverviewStats(
 		const points = POINTS[outcome];
 		if (inRange) {
 			resolvedInRange++;
-			addBase(c.spaceId, c.listId);
+			addBase(c.spaceId, c.listId, { id: c.id, name: c.name, outcome });
 			const day = perDayOutcome.get(key) ?? emptyOutcomeCounts();
 			day[outcome]++;
 			perDayOutcome.set(key, day);
@@ -222,12 +227,6 @@ export function getOverviewStats(
 			const list = perListInRange.get(c.listId);
 			if (list) list.points += points;
 			else perListInRange.set(c.listId, { spaceId: c.spaceId, points });
-			if (outcome === "completed" || outcome === "partial") {
-				const done = { id: c.id, name: c.name, outcome };
-				const listDone = perListDone.get(c.listId);
-				if (listDone) listDone.push(done);
-				else perListDone.set(c.listId, [done]);
-			}
 		} else if (key >= prevFrom && key <= prevTo) {
 			completedPrev += points;
 		}
@@ -241,7 +240,7 @@ export function getOverviewStats(
 		if (p.day < from || p.day > to) continue;
 		outcomes.putOff++;
 		resolvedInRange++;
-		addBase(p.spaceId, p.listId);
+		addBase(p.spaceId, p.listId, { id: p.id, name: p.name, outcome: "putOff" });
 		const day = perDayOutcome.get(p.day) ?? emptyOutcomeCounts();
 		day.putOff++;
 		perDayOutcome.set(p.day, day);
@@ -315,7 +314,7 @@ export function getOverviewStats(
 		const day = dayKey(t.due, tz);
 		if (day >= from && day <= to) {
 			openInRange++;
-			addBase(t.spaceId, t.listId);
+			addBase(t.spaceId, t.listId, { id: t.id, name: t.name, outcome: "open" });
 			const point = seriesByDate.get(bucket === "week" ? weekStart(day) : day);
 			if (point) {
 				point.open++;
@@ -453,9 +452,9 @@ export function getOverviewStats(
 		count: number;
 		due: Due | undefined;
 		tasks: DueTask[];
-		// Lists only, off Today: the tasks behind the points. Folders and
+		// Lists only, off Today: the tasks behind the rate, done or not. Folders and
 		// spaces add up their lists' in the browser, sending each task once.
-		done?: DoneTask[];
+		inRange?: RangeTask[];
 		// Off Today: the completion rate's base, so count / base is the rate.
 		base?: number;
 	};
@@ -490,7 +489,7 @@ export function getOverviewStats(
 					count: perListInRange.get(listId)?.points ?? 0,
 					due: dueOf(dueTodayByList.get(listId)),
 					tasks: showDue ? (dueTasksByList.get(listId) ?? []) : [],
-					done: showDue ? undefined : (perListDone.get(listId) ?? []),
+					inRange: showDue ? undefined : (baseByList.get(listId)?.tasks ?? []),
 					base: showDue ? undefined : (baseByList.get(listId)?.n ?? 0),
 				}));
 			const inFolder = new Map<string, Row[]>();

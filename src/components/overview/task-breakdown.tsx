@@ -23,7 +23,21 @@ export type TaskGroup = {
 	tasks: { id: string; name: string }[];
 	// Shown after the count, e.g. its share of the bar.
 	note?: string;
+	// Groups with a section sit below the rest under its heading, e.g.
+	// what didn't get done under what did.
+	section?: string;
 };
+
+// The groups with the heading to show before each, where a section starts.
+function withSections(groups: TaskGroup[]) {
+	return groups.map((g, i) => ({
+		group: g,
+		heading:
+			g.section && g.section !== groups[i - 1]?.section ? g.section : null,
+		// No rule above a heading that opens the list.
+		first: i === 0,
+	}));
+}
 
 // React keys for a group's tasks. The same task can sit in a group twice
 // (put off on two days of one week), so repeats get a suffix.
@@ -82,10 +96,17 @@ export function TaskGroupsPreview({
 	return (
 		<div className="grid w-64 max-w-[80vw] gap-2 text-xs">
 			<div className="font-medium">{title}</div>
-			{shown.map((g) => {
+			{withSections(shown).map(({ group: g, heading, first }) => {
 				const more = g.tasks.length - PREVIEW_TASKS;
 				return (
 					<div key={g.key} className="grid gap-1">
+						{heading && (
+							<div
+								className={cn("font-medium", !first && "mt-1 border-t pt-2")}
+							>
+								{heading}
+							</div>
+						)}
 						<GroupHeading group={g} />
 						<ul className="grid gap-0.5 pl-4.5">
 							{keyed(g.tasks.slice(0, PREVIEW_TASKS)).map((t) => (
@@ -157,8 +178,18 @@ export function TaskBreakdownDialog({
 						<p className="text-sm text-muted-foreground">Nothing here.</p>
 					) : (
 						<div className="grid gap-5">
-							{shown.map((g) => (
+							{withSections(shown).map(({ group: g, heading, first }) => (
 								<section key={g.key} className="grid gap-2 text-sm">
+									{heading && (
+										<h3
+											className={cn(
+												"font-semibold",
+												!first && "mt-2 border-t pt-5",
+											)}
+										>
+											{heading}
+										</h3>
+									)}
 									<GroupHeading group={g} />
 									<ul className="grid grid-cols-1 gap-1.5">
 										{keyed(inDayOrder(g.tasks)).map((t) => {
