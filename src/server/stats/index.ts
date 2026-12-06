@@ -6,6 +6,7 @@ import { getDb } from "../db/client";
 import { env } from "../env";
 import { dayKey } from "./dates";
 import { getOverviewStats, inboxTasks, taskRows } from "./overview";
+import { projectStats } from "./projects";
 import { RANGE_KEYS } from "./ranges";
 
 export const overviewInput = z.object({
@@ -53,3 +54,14 @@ export const getInbox = createServerFn({ method: "GET" })
 
 export const inboxQuery = () =>
 	queryOptions({ queryKey: ["inbox"], queryFn: () => getInbox() });
+
+// Every project folder: what's gone into it and what's left.
+export const getProjects = createServerFn({ method: "GET" })
+	.middleware([requireAuth])
+	.handler(() => projectStats(getDb(), env().TZ));
+
+export const projectsQuery = () =>
+	queryOptions({
+		queryKey: ["projects"],
+		queryFn: () => getProjects(),
+	});

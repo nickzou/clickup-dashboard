@@ -137,12 +137,16 @@ export function TaskBreakdownDialog({
 	title,
 	description,
 	groups,
+	keepOrder = false,
 }: {
 	open: boolean;
 	onOpenChange: (open: boolean) => void;
 	title: ReactNode;
 	description: ReactNode;
 	groups: TaskGroup[];
+	// The groups' tasks are already in the order to show (oldest first,
+	// say), not to be put in day order.
+	keepOrder?: boolean;
 }) {
 	const fetchRows = useServerFn(getTaskRows);
 	const [editing, setEditing] = useState<RowTask | null>(null);
@@ -159,7 +163,7 @@ export function TaskBreakdownDialog({
 	// time); each group follows it once they've loaded.
 	const position = new Map(rows?.map((r, i) => [r.id, i]));
 	const inDayOrder = (list: TaskGroup["tasks"]) =>
-		rows
+		rows && !keepOrder
 			? [...list].sort(
 					(a, b) =>
 						(position.get(a.id) ?? Infinity) - (position.get(b.id) ?? Infinity),
