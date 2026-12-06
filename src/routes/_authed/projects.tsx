@@ -41,7 +41,7 @@ function ProjectsPage() {
 				Every ClickUp folder is a project, and so is the Just in Thyme space.
 				Most recently active first.
 			</p>
-			<div className="grid grid-cols-1 items-start gap-4 md:gap-6 xl:grid-cols-2 big-screen:grid-cols-2">
+			<div className="grid grid-cols-1 gap-4 md:gap-6 xl:grid-cols-2 big-screen:grid-cols-2">
 				{data.projects.map((p) => (
 					<ProjectCard
 						key={p.id}
