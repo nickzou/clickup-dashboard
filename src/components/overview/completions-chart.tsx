@@ -18,8 +18,6 @@ import {
 import {
 	type ChartConfig,
 	ChartContainer,
-	ChartLegend,
-	ChartLegendContent,
 	ChartTooltip,
 } from "#/components/ui/chart";
 import { useCanHover } from "#/hooks/use-can-hover";
@@ -181,13 +179,6 @@ export function CompletionsChart({
 							) : null
 						}
 					/>
-					{/* Legend in stack order (Recharts would sort it alphabetically). */}
-					<ChartLegend
-						content={<ChartLegendContent />}
-						itemSorter={(item) =>
-							STACK.indexOf(item.dataKey as (typeof STACK)[number])
-						}
-					/>
 					{STACK.map((key) => (
 						<Bar
 							key={key}
@@ -211,6 +202,9 @@ export function CompletionsChart({
 					))}
 				</BarChart>
 			</ChartContainer>
+			{/* Laid out below the chart rather than inside it: Recharts reserved
+			    one line for it, so a legend wrapped onto two ran into the axis. */}
+			<Legend />
 			<TaskBreakdownDialog
 				open={opened !== undefined}
 				onOpenChange={(o) => {
@@ -221,6 +215,23 @@ export function CompletionsChart({
 				groups={opened ? groupsOf(opened) : []}
 			/>
 		</>
+	);
+}
+
+// In stack order, bottom first.
+function Legend() {
+	return (
+		<div className="mt-4 flex flex-wrap items-center justify-center gap-x-4 gap-y-1.5 text-xs">
+			{STACK.map((key) => (
+				<div key={key} className="flex items-center gap-1.5 whitespace-nowrap">
+					<div
+						className="h-2 w-2 shrink-0 rounded-[2px]"
+						style={{ backgroundColor: config[key].color }}
+					/>
+					{config[key].label}
+				</div>
+			))}
+		</div>
 	);
 }
 
