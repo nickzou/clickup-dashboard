@@ -1,7 +1,14 @@
 import "@tanstack/react-start/server-only";
-import { and, eq, inArray, isNull } from "drizzle-orm";
+import { and, eq, inArray, isNull, or, sql } from "drizzle-orm";
 import type { Db } from "../db/client";
-import { folders, lists, spaces, tasks, timeEntries } from "../db/schema";
+import {
+	folders,
+	lists,
+	spaces,
+	tasks,
+	timeEntries,
+	workspaces,
+} from "../db/schema";
 import { inboxSpaceIds } from "../inbox";
 import { addDays, dayKey, weekStart } from "./dates";
 import { outcomeOf } from "./outcomes";
@@ -12,6 +19,9 @@ const NOT_PROJECTS = new Set([
 	// Telna: a client, its own work in lists inside.
 	"1600590000002022",
 ]);
+// And spaces that are a project whole, folders and all, by name (any
+// case): Just in Thyme has a workspace of its own, Quillion Systems.
+const PROJECT_SPACES = ["just in thyme"];
 
 // Weeks of history in each project's activity bars, this week included.
 const WEEKS = 12;
@@ -42,7 +52,7 @@ function daysFrom(from: string, to: string) {
 	);
 }
 
-// Every project folder with what's gone into it: tasks done and time tracked
+// Every project with what's gone into it: tasks done and time tracked
 // this week, this month and in all, how recently it moved, and what's still
 // open. Most recently active first.
 export function projectStats(db: Db, tz: string) {
@@ -53,11 +63,28 @@ export function projectStats(db: Db, tz: string) {
 	const firstWeek = addDays(weekFrom, -7 * (WEEKS - 1));
 	const inbox = inboxSpaceIds(db);
 
-	const projects = db
+	// Spaces that are projects, labeled with their workspace.
+	const spaceProjects = db
+		.select({ id: spaces.id, name: spaces.name, where: workspaces.name })
+		.from(spaces)
+		.leftJoin(workspaces, eq(workspaces.id, spaces.teamId))
+		.where(
+			and(
+				eq(spaces.archived, false),
+				inArray(sql`lower(${spaces.name})`, PROJECT_SPACES),
+			),
+		)
+		.all()
+		.map((s) => ({ id: s.id, name: s.name, where: s.where ?? s.name }));
+	const spaceIds = spaceProjects.map((s) => s.id);
+
+	// Folders, labeled with their space. A folder inside a project space is
+	// part of that project, not one of its own.
+	const folderProjects = db
 		.select({
 			id: folders.id,
 			name: folders.name,
-			space: spaces.name,
+			where: spaces.name,
 			spaceArchived: spaces.archived,
 			spaceId: spaces.id,
 		})
@@ -69,22 +96,41 @@ export function projectStats(db: Db, tz: string) {
 			(f) =>
 				!NOT_PROJECTS.has(f.id) &&
 				!f.spaceArchived &&
-				!inbox.includes(f.spaceId),
-		);
+				!inbox.includes(f.spaceId) &&
+				!spaceIds.includes(f.spaceId),
+		)
+		.map((f) => ({ id: f.id, name: f.name, where: f.where }));
+	const folderIds = folderProjects.map((f) => f.id);
+
+	const projects = [...folderProjects, ...spaceProjects];
 	if (!projects.length)
 		return { today, weekFrom, monthFrom, cycleDays: CYCLE_DAYS, projects: [] };
-	const ids = projects.map((p) => p.id);
+	// The project a list, task or time entry belongs to, if any.
+	const projectOf = (r: { spaceId: string; folderId: string | null }) =>
+		spaceIds.includes(r.spaceId)
+			? r.spaceId
+			: r.folderId && folderIds.includes(r.folderId)
+				? r.folderId
+				: null;
+	const inProjects = (t: typeof lists | typeof tasks) =>
+		or(inArray(t.folderId, folderIds), inArray(t.spaceId, spaceIds));
 
 	const listRows = db
-		.select({ id: lists.id, name: lists.name, folderId: lists.folderId })
+		.select({
+			id: lists.id,
+			name: lists.name,
+			spaceId: lists.spaceId,
+			folderId: lists.folderId,
+		})
 		.from(lists)
-		.where(and(inArray(lists.folderId, ids), eq(lists.archived, false)))
+		.where(and(inProjects(lists), eq(lists.archived, false)))
 		.all();
 
 	const taskRows = db
 		.select({
 			id: tasks.id,
 			name: tasks.name,
+			spaceId: tasks.spaceId,
 			folderId: tasks.folderId,
 			listId: tasks.listId,
 			status: tasks.status,
@@ -98,16 +144,13 @@ export function projectStats(db: Db, tz: string) {
 		})
 		.from(tasks)
 		.where(
-			and(
-				inArray(tasks.folderId, ids),
-				eq(tasks.isMine, true),
-				isNull(tasks.deletedAt),
-			),
+			and(inProjects(tasks), eq(tasks.isMine, true), isNull(tasks.deletedAt)),
 		)
 		.all();
 
 	const timeRows = db
 		.select({
+			spaceId: tasks.spaceId,
 			folderId: tasks.folderId,
 			listId: tasks.listId,
 			start: timeEntries.start,
@@ -115,7 +158,7 @@ export function projectStats(db: Db, tz: string) {
 		})
 		.from(timeEntries)
 		.innerJoin(tasks, eq(tasks.id, timeEntries.taskId))
-		.where(and(inArray(tasks.folderId, ids), isNull(tasks.deletedAt)))
+		.where(and(inProjects(tasks), isNull(tasks.deletedAt)))
 		.all();
 
 	const weekKeys = Array.from({ length: WEEKS }, (_, i) =>
@@ -124,7 +167,7 @@ export function projectStats(db: Db, tz: string) {
 
 	const out = projects.map((p) => {
 		const projectLists = listRows
-			.filter((l) => l.folderId === p.id)
+			.filter((l) => projectOf(l) === p.id)
 			.map((l) => ({ id: l.id, name: l.name, open: 0, done: 0, ms: 0 }));
 		const listOf = new Map(projectLists.map((l) => [l.id, l]));
 		// A task in a list the sync hasn't seen (or an archived one) still
@@ -150,7 +193,7 @@ export function projectStats(db: Db, tz: string) {
 		})[] = [];
 
 		for (const t of taskRows) {
-			if (t.folderId !== p.id) continue;
+			if (projectOf(t) !== p.id) continue;
 			last = Math.max(last, t.created);
 			const outcome = outcomeOf(t.status, t.statusType);
 			if (outcome === null) {
@@ -183,7 +226,7 @@ export function projectStats(db: Db, tz: string) {
 		let msMonth = 0;
 		let msTotal = 0;
 		for (const e of timeRows) {
-			if (e.folderId !== p.id) continue;
+			if (projectOf(e) !== p.id) continue;
 			last = Math.max(last, e.start + e.duration);
 			const day = dayKey(e.start, tz);
 			msTotal += e.duration;
@@ -230,7 +273,7 @@ export function projectStats(db: Db, tz: string) {
 		return {
 			id: p.id,
 			name: p.name,
-			space: p.space,
+			where: p.where,
 			lists: projectLists,
 			lastDay,
 			idle,

@@ -55,7 +55,7 @@ export const getInbox = createServerFn({ method: "GET" })
 export const inboxQuery = () =>
 	queryOptions({ queryKey: ["inbox"], queryFn: () => getInbox() });
 
-// Every project folder: what's gone into it and what's left.
+// Every project: what's gone into it and what's left.
 export const getProjects = createServerFn({ method: "GET" })
 	.middleware([requireAuth])
 	.handler(() => projectStats(getDb(), env().TZ));

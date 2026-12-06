@@ -108,7 +108,7 @@ export function ProjectCard({
 					<div className="grid min-w-0 gap-1.5">
 						<CardTitle>{p.name}</CardTitle>
 						<CardDescription>
-							{p.space}
+							{p.where}
 							{p.lastDay && p.idle !== null
 								? ` · last touched ${ago(p.idle)}`
 								: " · nothing yet"}

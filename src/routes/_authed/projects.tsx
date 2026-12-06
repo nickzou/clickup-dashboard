@@ -17,7 +17,8 @@ export const Route = createFileRoute("/_authed/projects")({
 	component: ProjectsPage,
 });
 
-// Every ClickUp folder is a project (clients aside): what's gone into each
+// Every ClickUp folder is a project (clients aside), and a space or two
+// (see projects.ts): what's gone into each
 // and what's left, most recently active first.
 function ProjectsPage() {
 	const { data } = useSuspenseQuery(projectsQuery());
@@ -37,7 +38,8 @@ function ProjectsPage() {
 	return (
 		<div className="grid grid-cols-1 gap-4 md:gap-6">
 			<p className="text-sm text-muted-foreground">
-				Every ClickUp folder is a project. Most recently active first.
+				Every ClickUp folder is a project, and so is the Just in Thyme space.
+				Most recently active first.
 			</p>
 			<div className="grid grid-cols-1 items-start gap-4 md:gap-6 xl:grid-cols-2 big-screen:grid-cols-2">
 				{data.projects.map((p) => (
