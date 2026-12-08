@@ -225,6 +225,8 @@ export function projectStats(db: Db, tz: string) {
 		let msWeek = 0;
 		let msMonth = 0;
 		let msTotal = 0;
+		// Time tracked each day of the weeks above, for the week view.
+		const msByDay: Record<string, number> = {};
 		for (const e of timeRows) {
 			if (projectOf(e) !== p.id) continue;
 			last = Math.max(last, e.start + e.duration);
@@ -234,7 +236,10 @@ export function projectStats(db: Db, tz: string) {
 			if (day >= weekFrom) msWeek += e.duration;
 			bump(e.listId, "ms", e.duration);
 			const w = weekOf(day);
-			if (w) w.ms += e.duration;
+			if (w) {
+				w.ms += e.duration;
+				msByDay[day] = (msByDay[day] ?? 0) + e.duration;
+			}
 		}
 
 		const lastDay = last ? dayKey(last, tz) : null;
@@ -285,6 +290,7 @@ export function projectStats(db: Db, tz: string) {
 			},
 			ms: { week: msWeek, month: msMonth, total: msTotal },
 			weeks,
+			msByDay,
 			open: {
 				count: openTasks.length,
 				oldest: openTasks[0]?.age ?? null,

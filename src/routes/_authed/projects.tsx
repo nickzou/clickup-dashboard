@@ -8,6 +8,7 @@ import {
 	type Breakdown,
 	ProjectCard,
 } from "#/components/projects/project-card";
+import { WeekProgress } from "#/components/projects/week-progress";
 import { Skeleton } from "#/components/ui/skeleton";
 import { projectsQuery } from "#/server/stats";
 
@@ -35,22 +36,20 @@ function ProjectsPage() {
 		);
 	}
 	const shown = breakdown ?? last;
+	const open = (b: Breakdown) => {
+		setBreakdown(b);
+		setLast(b);
+	};
 	return (
 		<div className="grid grid-cols-1 gap-4 md:gap-6">
 			<p className="text-sm text-muted-foreground">
 				Every ClickUp folder is a project, and so is the Just in Thyme space.
 				Most recently active first.
 			</p>
+			<WeekProgress projects={data.projects} today={data.today} onOpen={open} />
 			<div className="grid grid-cols-1 gap-4 md:gap-6 xl:grid-cols-2 big-screen:grid-cols-2">
 				{data.projects.map((p) => (
-					<ProjectCard
-						key={p.id}
-						project={p}
-						onOpen={(b) => {
-							setBreakdown(b);
-							setLast(b);
-						}}
-					/>
+					<ProjectCard key={p.id} project={p} onOpen={open} />
 				))}
 			</div>
 			{shown && (

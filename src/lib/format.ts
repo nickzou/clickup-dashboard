@@ -33,3 +33,13 @@ export const daysBetween = (from: string, to: string) =>
 
 export const plural = (n: number, word: string) =>
 	`${n.toLocaleString()} ${word}${n === 1 ? "" : "s"}`;
+
+// The day key `n` days after `key` (before, when negative).
+export const shiftDay = (key: string, n: number) =>
+	new Date(parse(key).getTime() + n * 86_400_000).toISOString().slice(0, 10);
+
+const weekday = new Intl.DateTimeFormat("en", {
+	weekday: "short",
+	timeZone: "UTC",
+});
+export const formatWeekday = (key: string) => weekday.format(parse(key));
