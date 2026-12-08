@@ -16,7 +16,7 @@ import {
 	TooltipTrigger,
 } from "#/components/ui/tooltip";
 import { useCanHover } from "#/hooks/use-can-hover";
-import { formatShortDay, plural } from "#/lib/format";
+import { formatLongDay, formatShortDay, plural, shiftDay } from "#/lib/format";
 import { cn } from "#/lib/utils";
 import type { Momentum, Project } from "#/server/stats/projects";
 
@@ -172,7 +172,7 @@ export function ProjectCard({
 					))}
 				</div>
 
-				<WeekBars project={p} />
+				<WeekBars project={p} onOpen={onOpen} />
 
 				<Backlog
 					project={p}
@@ -188,9 +188,32 @@ export function ProjectCard({
 	);
 }
 
+// A week's done tasks by day, newest day first, each with its tracked time.
+function weekGroups(p: Project, week: string): TaskGroup[] {
+	return Array.from({ length: 7 }, (_, i) => shiftDay(week, 6 - i)).map(
+		(day) => {
+			const ms = p.msByDay[day] ?? 0;
+			return {
+				key: day,
+				label: formatLongDay(day),
+				color: "var(--outcome-completed)",
+				tasks: p.done.total.filter((t) => t.day === day),
+				note: ms ? `${hours(ms)} tracked` : undefined,
+			};
+		},
+	);
+}
+
 // Tasks done each week, oldest on the left. The bars share one scale across
-// a project's weeks; time tracked is in each one's tooltip.
-function WeekBars({ project: p }: { project: Project }) {
+// a project's weeks; time tracked is in each one's tooltip. A bar with
+// tasks opens them, by day.
+function WeekBars({
+	project: p,
+	onOpen,
+}: {
+	project: Project;
+	onOpen: (b: Breakdown) => void;
+}) {
 	const canHover = useCanHover();
 	const max = Math.max(...p.weeks.map((w) => w.done));
 	const thisWeek = p.weeks.length - 1;
@@ -202,24 +225,44 @@ function WeekBars({ project: p }: { project: Project }) {
 			</div>
 			<div className="flex h-12 items-end gap-0.5">
 				{p.weeks.map((w, i) => {
-					const label = `${i === thisWeek ? "This week" : `Week of ${formatShortDay(w.week)}`}: ${plural(w.done, "task")} done, ${hours(w.ms)} tracked`;
-					const bar = (
+					const name =
+						i === thisWeek ? "This week" : `Week of ${formatShortDay(w.week)}`;
+					const label = `${name}: ${plural(w.done, "task")} done, ${hours(w.ms)} tracked`;
+					const fill = (
+						<span
+							className={cn(
+								"block w-full",
+								w.done
+									? "rounded-t-[4px] bg-[var(--chart-1)] group-hover:opacity-75"
+									: "h-0.5 bg-muted",
+							)}
+							style={
+								w.done ? { height: `${(w.done / max) * 100}%` } : undefined
+							}
+						/>
+					);
+					const bar = w.done ? (
+						<button
+							type="button"
+							className="group flex h-full flex-1 cursor-pointer items-end rounded-t-[4px] focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-hidden"
+							aria-label={label}
+							onClick={() =>
+								onOpen({
+									title: p.name,
+									description: `Done ${i === thisWeek ? "this week" : `in the week of ${formatShortDay(w.week)}`}, newest day first`,
+									groups: weekGroups(p, w.week),
+								})
+							}
+						>
+							{fill}
+						</button>
+					) : (
 						<div
 							className="group flex h-full flex-1 items-end"
 							role="img"
 							aria-label={label}
 						>
-							<span
-								className={cn(
-									"block w-full",
-									w.done
-										? "rounded-t-[4px] bg-[var(--chart-1)] group-hover:opacity-75"
-										: "h-0.5 bg-muted",
-								)}
-								style={
-									w.done ? { height: `${(w.done / max) * 100}%` } : undefined
-								}
-							/>
+							{fill}
 						</div>
 					);
 					if (!canHover)
@@ -232,14 +275,15 @@ function WeekBars({ project: p }: { project: Project }) {
 						<Tooltip key={w.week}>
 							<TooltipTrigger asChild>{bar}</TooltipTrigger>
 							<TooltipContent side="top" className={TOOLTIP}>
-								<div className="font-medium">
-									{i === thisWeek
-										? "This week"
-										: `Week of ${formatShortDay(w.week)}`}
-								</div>
+								<div className="font-medium">{name}</div>
 								<div className="text-muted-foreground tabular-nums">
 									{plural(w.done, "task")} done · {hours(w.ms)} tracked
 								</div>
+								{w.done > 0 && (
+									<div className="text-muted-foreground">
+										Click for the tasks.
+									</div>
+								)}
 							</TooltipContent>
 						</Tooltip>
 					);
