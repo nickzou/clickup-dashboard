@@ -1,9 +1,10 @@
 import { useQuery } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
-import { type ReactNode, useState } from "react";
+import { ArrowLeft } from "lucide-react";
+import { type ReactNode, useLayoutEffect, useRef, useState } from "react";
 import { type RowTask, TaskRow } from "#/components/overview/task-row";
 import { TimePill } from "#/components/overview/upcoming-list";
-import { TaskDetailDialog } from "#/components/task-detail";
+import { TaskDetailPanel } from "#/components/task-detail";
 import {
 	Dialog,
 	DialogContent,
@@ -130,7 +131,8 @@ export function TaskGroupsPreview({
 
 // Every task behind a bar, by group, as task rows in the order they happen
 // in a day: change a status from the dot, open a task from its name. Rows load when the dialog opens; names
-// stand in until then.
+// stand in until then. An opened task takes the list's place in the same
+// dialog, with a way back, rather than stacking a second dialog on top.
 export function TaskBreakdownDialog({
 	open,
 	onOpenChange,
@@ -150,6 +152,17 @@ export function TaskBreakdownDialog({
 }) {
 	const fetchRows = useServerFn(getTaskRows);
 	const [editing, setEditing] = useState<RowTask | null>(null);
+	// Where the list was scrolled when a task opened, to return to.
+	const content = useRef<HTMLDivElement>(null);
+	const listScroll = useRef(0);
+	const openTask = (task: RowTask) => {
+		listScroll.current = content.current?.scrollTop ?? 0;
+		setEditing(task);
+	};
+	useLayoutEffect(() => {
+		if (!content.current) return;
+		content.current.scrollTop = editing ? 0 : listScroll.current;
+	}, [editing]);
 	const ids = groups.flatMap((g) => g.tasks.map((t) => t.id));
 	const { data: rows } = useQuery({
 		// Under "overview": a status change refreshes these with the rest.
@@ -171,54 +184,84 @@ export function TaskBreakdownDialog({
 			: list;
 	const shown = groups.filter((g) => g.tasks.length > 0);
 	return (
-		<>
-			<Dialog open={open} onOpenChange={onOpenChange}>
-				<DialogContent className="max-h-[90dvh] overflow-y-auto md:max-w-2xl lg:max-w-4xl">
-					<DialogHeader>
-						<DialogTitle>{title}</DialogTitle>
-						<DialogDescription>{description}</DialogDescription>
-					</DialogHeader>
-					{shown.length === 0 ? (
-						<p className="text-sm text-muted-foreground">Nothing here.</p>
-					) : (
-						<div className="grid gap-5">
-							{withSections(shown).map(({ group: g, heading, first }) => (
-								<section key={g.key} className="grid gap-2 text-sm">
-									{heading && (
-										<h3
-											className={cn(
-												"font-semibold",
-												!first && "mt-2 border-t pt-5",
-											)}
-										>
-											{heading}
-										</h3>
-									)}
-									<GroupHeading group={g} />
-									<ul className="grid grid-cols-1 gap-1.5">
-										{keyed(inDayOrder(g.tasks)).map((t) => {
-											const row = byId.get(t.id);
-											return row ? (
-												<TaskRow
-													key={t.key}
-													task={row}
-													onOpen={setEditing}
-													end={<TimePill task={row} />}
-												/>
-											) : (
-												<li key={t.key} className="truncate pl-5">
-													{t.name}
-												</li>
-											);
-										})}
-									</ul>
-								</section>
-							))}
-						</div>
-					)}
-				</DialogContent>
-			</Dialog>
-			<TaskDetailDialog task={editing} onClose={() => setEditing(null)} />
-		</>
+		<Dialog
+			open={open}
+			onOpenChange={(o) => {
+				// Closing from a task closes the list too.
+				if (!o) setEditing(null);
+				onOpenChange(o);
+			}}
+		>
+			<DialogContent
+				ref={content}
+				className="max-h-[90dvh] overflow-y-auto md:max-w-2xl lg:max-w-4xl"
+				// Escape from a task goes back to the list.
+				onEscapeKeyDown={(e) => {
+					if (editing) {
+						e.preventDefault();
+						setEditing(null);
+					}
+				}}
+			>
+				{editing ? (
+					<div className="grid gap-3">
+						<button
+							type="button"
+							onClick={() => setEditing(null)}
+							className="-ml-1 inline-flex w-fit cursor-pointer items-center gap-1.5 rounded-sm px-1 text-sm text-muted-foreground hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-hidden"
+						>
+							<ArrowLeft className="size-4" />
+							Back to {title}
+						</button>
+						<TaskDetailPanel task={editing} onClose={() => setEditing(null)} />
+					</div>
+				) : (
+					<>
+						<DialogHeader>
+							<DialogTitle>{title}</DialogTitle>
+							<DialogDescription>{description}</DialogDescription>
+						</DialogHeader>
+						{shown.length === 0 ? (
+							<p className="text-sm text-muted-foreground">Nothing here.</p>
+						) : (
+							<div className="grid gap-5">
+								{withSections(shown).map(({ group: g, heading, first }) => (
+									<section key={g.key} className="grid gap-2 text-sm">
+										{heading && (
+											<h3
+												className={cn(
+													"font-semibold",
+													!first && "mt-2 border-t pt-5",
+												)}
+											>
+												{heading}
+											</h3>
+										)}
+										<GroupHeading group={g} />
+										<ul className="grid grid-cols-1 gap-1.5">
+											{keyed(inDayOrder(g.tasks)).map((t) => {
+												const row = byId.get(t.id);
+												return row ? (
+													<TaskRow
+														key={t.key}
+														task={row}
+														onOpen={openTask}
+														end={<TimePill task={row} />}
+													/>
+												) : (
+													<li key={t.key} className="truncate pl-5">
+														{t.name}
+													</li>
+												);
+											})}
+										</ul>
+									</section>
+								))}
+							</div>
+						)}
+					</>
+				)}
+			</DialogContent>
+		</Dialog>
 	);
 }

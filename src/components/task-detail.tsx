@@ -48,23 +48,35 @@ export function TaskDetailDialog({
 	return (
 		<Dialog open={task !== null} onOpenChange={(o) => !o && onClose()}>
 			<DialogContent className="top-[5%] max-h-[90dvh] translate-y-0 overflow-y-auto sm:top-[10%] md:max-w-2xl">
-				{task && (
-					<>
-						<a
-							href={task.url}
-							target="_blank"
-							rel="noreferrer"
-							className="absolute top-4 right-11 rounded-xs opacity-70 transition-opacity hover:opacity-100 focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-hidden"
-							aria-label="Open in ClickUp"
-							title="Open in ClickUp"
-						>
-							<ExternalLink className="size-4" />
-						</a>
-						<TaskDetailBody key={task.id} task={task} onClose={onClose} />
-					</>
-				)}
+				{task && <TaskDetailPanel task={task} onClose={onClose} />}
 			</DialogContent>
 		</Dialog>
+	);
+}
+
+// The dialog's contents, for a dialog of another's to show in place of its
+// own (a list of tasks, say), rather than open a second one over it.
+export function TaskDetailPanel({
+	task,
+	onClose,
+}: {
+	task: Target;
+	onClose: () => void;
+}) {
+	return (
+		<>
+			<a
+				href={task.url}
+				target="_blank"
+				rel="noreferrer"
+				className="absolute top-4 right-11 rounded-xs opacity-70 transition-opacity hover:opacity-100 focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-hidden"
+				aria-label="Open in ClickUp"
+				title="Open in ClickUp"
+			>
+				<ExternalLink className="size-4" />
+			</a>
+			<TaskDetailBody key={task.id} task={task} onClose={onClose} />
+		</>
 	);
 }
 
