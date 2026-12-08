@@ -4,7 +4,7 @@ import { ArrowLeft } from "lucide-react";
 import { type ReactNode, useLayoutEffect, useRef, useState } from "react";
 import { type RowTask, TaskRow } from "#/components/overview/task-row";
 import { TimePill } from "#/components/overview/upcoming-list";
-import { TaskDetailPanel } from "#/components/task-detail";
+import { TaskDetailDialog, TaskDetailPanel } from "#/components/task-detail";
 import {
 	Dialog,
 	DialogContent,
@@ -12,6 +12,14 @@ import {
 	DialogHeader,
 	DialogTitle,
 } from "#/components/ui/dialog";
+import {
+	Sheet,
+	SheetContent,
+	SheetDescription,
+	SheetHeader,
+	SheetTitle,
+} from "#/components/ui/sheet";
+import { useWide } from "#/hooks/use-wide";
 import { cn } from "#/lib/utils";
 import { getTaskRows } from "#/server/stats";
 
@@ -131,8 +139,10 @@ export function TaskGroupsPreview({
 
 // Every task behind a bar, by group, as task rows in the order they happen
 // in a day: change a status from the dot, open a task from its name. Rows load when the dialog opens; names
-// stand in until then. An opened task takes the list's place in the same
-// dialog, with a way back, rather than stacking a second dialog on top.
+// stand in until then. On wider screens the list is a drawer from the right
+// and a task opens in a dialog over it. On narrow ones the list is a dialog,
+// and an opened task takes its place, with a way back, rather than stacking
+// a second dialog on top.
 export function TaskBreakdownDialog({
 	open,
 	onOpenChange,
@@ -183,6 +193,74 @@ export function TaskBreakdownDialog({
 				)
 			: list;
 	const shown = groups.filter((g) => g.tasks.length > 0);
+	const list = (
+		<>
+			{shown.length === 0 ? (
+				<p className="text-sm text-muted-foreground">Nothing here.</p>
+			) : (
+				<div className="grid gap-5">
+					{withSections(shown).map(({ group: g, heading, first }) => (
+						<section key={g.key} className="grid gap-2 text-sm">
+							{heading && (
+								<h3
+									className={cn(
+										"font-semibold",
+										!first && "mt-2 border-t pt-5",
+									)}
+								>
+									{heading}
+								</h3>
+							)}
+							<GroupHeading group={g} />
+							<ul className="grid grid-cols-1 gap-1.5">
+								{keyed(inDayOrder(g.tasks)).map((t) => {
+									const row = byId.get(t.id);
+									return row ? (
+										<TaskRow
+											key={t.key}
+											task={row}
+											onOpen={openTask}
+											end={<TimePill task={row} />}
+										/>
+									) : (
+										<li key={t.key} className="truncate pl-5">
+											{t.name}
+										</li>
+									);
+								})}
+							</ul>
+						</section>
+					))}
+				</div>
+			)}
+		</>
+	);
+	const wide = useWide();
+	if (wide) {
+		return (
+			<>
+				<Sheet
+					open={open}
+					onOpenChange={(o) => {
+						if (!o) setEditing(null);
+						onOpenChange(o);
+					}}
+				>
+					<SheetContent
+						side="right"
+						className="w-full gap-0 overflow-y-auto sm:max-w-xl lg:max-w-2xl"
+					>
+						<SheetHeader className="p-6 pr-12">
+							<SheetTitle>{title}</SheetTitle>
+							<SheetDescription>{description}</SheetDescription>
+						</SheetHeader>
+						<div className="px-6 pb-6">{list}</div>
+					</SheetContent>
+				</Sheet>
+				<TaskDetailDialog task={editing} onClose={() => setEditing(null)} />
+			</>
+		);
+	}
 	return (
 		<Dialog
 			open={open}
@@ -221,44 +299,7 @@ export function TaskBreakdownDialog({
 							<DialogTitle>{title}</DialogTitle>
 							<DialogDescription>{description}</DialogDescription>
 						</DialogHeader>
-						{shown.length === 0 ? (
-							<p className="text-sm text-muted-foreground">Nothing here.</p>
-						) : (
-							<div className="grid gap-5">
-								{withSections(shown).map(({ group: g, heading, first }) => (
-									<section key={g.key} className="grid gap-2 text-sm">
-										{heading && (
-											<h3
-												className={cn(
-													"font-semibold",
-													!first && "mt-2 border-t pt-5",
-												)}
-											>
-												{heading}
-											</h3>
-										)}
-										<GroupHeading group={g} />
-										<ul className="grid grid-cols-1 gap-1.5">
-											{keyed(inDayOrder(g.tasks)).map((t) => {
-												const row = byId.get(t.id);
-												return row ? (
-													<TaskRow
-														key={t.key}
-														task={row}
-														onOpen={openTask}
-														end={<TimePill task={row} />}
-													/>
-												) : (
-													<li key={t.key} className="truncate pl-5">
-														{t.name}
-													</li>
-												);
-											})}
-										</ul>
-									</section>
-								))}
-							</div>
-						)}
+						{list}
 					</>
 				)}
 			</DialogContent>
