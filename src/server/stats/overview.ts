@@ -664,6 +664,8 @@ function timeOfDayResolver(db: Db) {
 		return order === null
 			? null
 			: {
+					// ClickUp's id for the option, when known: marks it in the menu.
+					id: stored?.id ?? option?.id ?? null,
 					// Null until a sync has seen the option's name.
 					name: option?.name ?? null,
 					color: option?.color ?? null,

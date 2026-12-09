@@ -115,6 +115,16 @@ export const getTaskDetail = createServerFn({ method: "GET" })
 
 export type TaskDetail = Awaited<ReturnType<typeof getTaskDetail>>;
 
+// The Time of Day options a task can take: its workspace's field, as synced.
+// No call to ClickUp, so a menu of them opens at once.
+export const getTimeOfDayOptions = createServerFn({ method: "GET" })
+	.middleware([requireAuth])
+	.validator(z.object({ taskId }))
+	.handler(({ data }) => {
+		const { teamId } = knownTask(data.taskId);
+		return timeOfDayField(teamId)?.options ?? [];
+	});
+
 // Only the fields that changed. null clears a date or the Time of Day.
 const changes = z.object({
 	name: z.string().trim().min(1).max(500).optional(),
