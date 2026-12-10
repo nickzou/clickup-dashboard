@@ -35,6 +35,8 @@ import {
 	zonedMs,
 } from "./dates";
 import { isWaiting, outcomeOf, POINTS } from "./outcomes";
+import { planOf } from "./plan";
+import { underwayOn } from "./plan-days";
 import { RANGES, type RangeDef, type RangeKey } from "./ranges";
 
 const DONE_TYPES = ["done", "closed"];
@@ -72,6 +74,8 @@ type RangeTask = {
 	id: string;
 	name: string;
 	outcome: "completed" | "partial" | "notDone" | "putOff" | "open";
+	// Done but not on the day's plan: points without a place in the base.
+	bonus?: boolean;
 };
 
 // Tasks due today by state, including ones put off to a later day. Excluded
@@ -83,6 +87,9 @@ type Due = {
 	putOff: number;
 	open: number;
 	total: number;
+	// Of the total, those on the day's plan: due today as the day began.
+	// The rest were added or moved in since.
+	planned: number;
 	waiting: number;
 };
 const DUE_KEYS = [
@@ -91,6 +98,7 @@ const DUE_KEYS = [
 	"putOff",
 	"open",
 	"total",
+	"planned",
 	"waiting",
 ] as const;
 const emptyDue = (): Due => ({
@@ -99,6 +107,7 @@ const emptyDue = (): Due => ({
 	putOff: 0,
 	open: 0,
 	total: 0,
+	planned: 0,
 	waiting: 0,
 });
 
@@ -140,6 +149,29 @@ export function getOverviewStats(
 		inbox.length ? notInArray(tasks.spaceId, inbox) : undefined,
 	);
 
+	// What each day was measured against: the tasks due that day as it
+	// began. Only these are in the completion rate's base; anything else
+	// finished scores its points as a bonus.
+	const plan = planOf(
+		db,
+		db
+			.select({
+				id: tasks.id,
+				created: tasks.dateCreated,
+				due: tasks.dueDate,
+				markedAt: markedDoneAt,
+			})
+			.from(tasks)
+			.where(scope)
+			.all(),
+		tz,
+	);
+	const planned = (id: string, day: string) => plan.has(`${id}:${day}`);
+	// The base per day, for the Completions bars' rates.
+	const basePerDay = new Map<string, number>();
+	const countBase = (day: string) =>
+		basePerDay.set(day, (basePerDay.get(day) ?? 0) + 1);
+
 	// Every completion, bucketed by local day. A few thousand rows: cheaper to
 	// bucket here than to teach SQLite about time zones.
 	const completions = db
@@ -148,6 +180,8 @@ export function getOverviewStats(
 			name: tasks.name,
 			markedAt: markedDoneAt,
 			due: tasks.dueDate,
+			start: tasks.startDate,
+			created: tasks.dateCreated,
 			spaceId: tasks.spaceId,
 			listId: tasks.listId,
 			status: tasks.status,
@@ -176,10 +210,16 @@ export function getOverviewStats(
 		} else baseByList.set(listId, { spaceId, n: 1, tasks: [task] });
 		baseBySpace.set(spaceId, (baseBySpace.get(spaceId) ?? 0) + 1);
 	};
+	// A bonus task: listed with the rest, outside the base.
+	const addBonus = (spaceId: string, listId: string, task: RangeTask) => {
+		const list = baseByList.get(listId);
+		if (list) list.tasks.push(task);
+		else baseByList.set(listId, { spaceId, n: 0, tasks: [task] });
+	};
 	let completedPrev = 0;
-	// Completed + partial + not done + put off in range: the completion
-	// rate's base, with open tasks due in range (below). Likewise for the
-	// comparison period.
+	// Completed + partial + not done + put off in range, of the tasks on
+	// their day's plan: the completion rate's base, with planned tasks still
+	// open (below). Likewise for the comparison period.
 	let resolvedInRange = 0;
 	let resolvedPrev = 0;
 	// Finished tasks in range by outcome (task counts, not points).
@@ -206,11 +246,27 @@ export function getOverviewStats(
 		const inRange = key >= from && key <= to;
 		if (inRange) outcomes[outcome]++;
 		if (outcome === "excluded") continue;
-		if (!inRange && key >= prevFrom && key <= prevTo) resolvedPrev++;
+		// On the plan: due that day as it began, or underway (started, due
+		// later) and finished early. Anything else is a bonus.
+		const onPlan =
+			planned(c.id, key) ||
+			underwayOn(
+				c,
+				key,
+				(ms) => dayKey(ms, tz),
+				(day) => zonedMs(day, "00:00", tz),
+			);
+		if (!inRange && onPlan && key >= prevFrom && key <= prevTo) resolvedPrev++;
 		const points = POINTS[outcome];
 		if (inRange) {
-			resolvedInRange++;
-			addBase(c.spaceId, c.listId, { id: c.id, name: c.name, outcome });
+			const task = { id: c.id, name: c.name, outcome };
+			if (onPlan) {
+				resolvedInRange++;
+				countBase(key);
+				addBase(c.spaceId, c.listId, task);
+			} else if (points > 0) {
+				addBonus(c.spaceId, c.listId, { ...task, bonus: true });
+			}
 			const day = perDayOutcome.get(key) ?? emptyOutcomeCounts();
 			day[outcome]++;
 			perDayOutcome.set(key, day);
@@ -233,14 +289,22 @@ export function getOverviewStats(
 	}
 
 	// Put off: scores nothing and lowers the rate, like not done, on the day
-	// the task was due.
+	// the task was due, when it was on that day's plan.
 	const putOffs = putOffEvents(db, scope, tz);
 	for (const p of putOffs) {
-		if (p.day >= prevFrom && p.day <= prevTo) resolvedPrev++;
+		const onPlan = planned(p.id, p.day);
+		if (onPlan && p.day >= prevFrom && p.day <= prevTo) resolvedPrev++;
 		if (p.day < from || p.day > to) continue;
 		outcomes.putOff++;
-		resolvedInRange++;
-		addBase(p.spaceId, p.listId, { id: p.id, name: p.name, outcome: "putOff" });
+		if (onPlan) {
+			resolvedInRange++;
+			countBase(p.day);
+			addBase(p.spaceId, p.listId, {
+				id: p.id,
+				name: p.name,
+				outcome: "putOff",
+			});
+		}
 		const day = perDayOutcome.get(p.day) ?? emptyOutcomeCounts();
 		day.putOff++;
 		perDayOutcome.set(p.day, day);
@@ -255,9 +319,13 @@ export function getOverviewStats(
 	// `open`: tasks due in the bucket still open, filled in below with the
 	// open tasks, so each bar's rate matches the tile's.
 	// `tasks`: the tasks behind the counts, open ones included.
+	// `points` and `base`: the bar's rate, as the tile's, filled in once
+	// the open tasks are in.
 	const series: ({
 		date: string;
 		open: number;
+		points: number;
+		base: number;
 		tasks: BarTask[];
 	} & OutcomeCounts)[] = [];
 	if (bucket === "day" || bucket === "week") {
@@ -276,7 +344,7 @@ export function getOverviewStats(
 			buckets.set(b, acc);
 		}
 		for (const [date, point] of buckets) {
-			series.push({ date, ...point, open: 0 });
+			series.push({ date, ...point, open: 0, points: 0, base: 0 });
 		}
 	}
 
@@ -312,8 +380,12 @@ export function getOverviewStats(
 		if (t.due === null || isWaiting(t.status)) continue;
 		if (outcomeOf(t.status, "open")) continue;
 		const day = dayKey(t.due, tz);
+		// Only tasks on their day's plan: one added or moved in since
+		// isn't owed yet.
+		if (!planned(t.id, day)) continue;
 		if (day >= from && day <= to) {
 			openInRange++;
+			countBase(day);
 			addBase(t.spaceId, t.listId, { id: t.id, name: t.name, outcome: "open" });
 			const point = seriesByDate.get(bucket === "week" ? weekStart(day) : day);
 			if (point) {
@@ -321,6 +393,12 @@ export function getOverviewStats(
 				point.tasks.push({ id: t.id, name: t.name, outcome: "open" });
 			}
 		} else if (day >= prevFrom && day <= prevTo) openPrev++;
+	}
+	for (const k of rangeDays) {
+		const point = seriesByDate.get(bucket === "week" ? weekStart(k) : k);
+		if (!point) continue;
+		point.points += perDay.get(k) ?? 0;
+		point.base += basePerDay.get(k) ?? 0;
 	}
 	const rateOf = (points: number, base: number) =>
 		base > 0 ? points / base : null;
@@ -382,9 +460,11 @@ export function getOverviewStats(
 				: outcome === "notDone"
 					? "notDone"
 					: "open";
+		const onPlan = planned(t.id, today);
 		for (const d of [dueToday, list]) {
 			d[bucket]++;
 			d.total++;
+			if (onPlan) d.planned++;
 		}
 		addDueTask(t.listId, { id: t.id, name: t.name, part: bucket });
 	}
@@ -395,9 +475,11 @@ export function getOverviewStats(
 			...emptyDue(),
 			spaceId: p.spaceId,
 		};
+		const onPlan = planned(p.id, today);
 		for (const d of [dueToday, list]) {
 			d.putOff++;
 			d.total++;
+			if (onPlan) d.planned++;
 		}
 		dueTodayByList.set(p.listId, list);
 		addDueTask(p.listId, { id: p.id, name: p.name, part: "putOff" });
@@ -442,8 +524,9 @@ export function getOverviewStats(
 		(showDue ? dueTodayByList : baseByList).get(listId)?.spaceId;
 	const dueOf = (d?: Due): Due | undefined => {
 		if (!showDue) return undefined;
-		const { done, notDone, putOff, open, total, waiting } = d ?? emptyDue();
-		return { done, notDone, putOff, open, total, waiting };
+		const { done, notDone, putOff, open, total, planned, waiting } =
+			d ?? emptyDue();
+		return { done, notDone, putOff, open, total, planned, waiting };
 	};
 
 	type Row = {

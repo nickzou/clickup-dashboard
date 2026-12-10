@@ -22,6 +22,9 @@ type Due = {
 	putOff: number;
 	open: number;
 	total: number;
+	// Of the total, those due today as the day began: the completion rate's
+	// base. The rest were added or moved in during the day.
+	planned: number;
 	// Waiting on someone else: noted, never part of the count.
 	waiting: number;
 };
@@ -36,6 +39,8 @@ type RangeTask = {
 	id: string;
 	name: string;
 	outcome: "completed" | "partial" | "notDone" | "putOff" | "open";
+	// Done but not on the day's plan: points outside the rate's base.
+	bonus?: boolean;
 };
 
 type Row = {
@@ -56,6 +61,11 @@ type Row = {
 const RANGE_PARTS = [
 	{ key: "completed", label: "Completed", color: "var(--outcome-completed)" },
 	{ key: "partial", label: "Partial", color: "var(--outcome-partial)" },
+	{
+		key: "bonus",
+		label: "Bonus (not planned)",
+		color: "var(--outcome-completed)",
+	},
 	{
 		key: "putOff",
 		label: "Put off",
@@ -130,9 +140,18 @@ export function SpaceBreakdown({
 						putOff: acc.putOff + (r.due?.putOff ?? 0),
 						open: acc.open + (r.due?.open ?? 0),
 						total: acc.total + (r.due?.total ?? 0),
+						planned: acc.planned + (r.due?.planned ?? 0),
 						waiting: acc.waiting + (r.due?.waiting ?? 0),
 					}),
-					{ done: 0, notDone: 0, putOff: 0, open: 0, total: 0, waiting: 0 },
+					{
+						done: 0,
+						notDone: 0,
+						putOff: 0,
+						open: 0,
+						total: 0,
+						planned: 0,
+						waiting: 0,
+					},
 				),
 				tasks: rows.flatMap((r) => r.tasks ?? []),
 			}
@@ -325,7 +344,13 @@ function dueLine(due: Due) {
 		due.total > 0
 			? `${due.done} of ${due.total} due today done (${Math.round((due.done / due.total) * 100)}%).`
 			: "Nothing due today.";
-	return due.waiting > 0 ? `${base} Waiting on others isn't counted.` : base;
+	const added = due.total - due.planned;
+	const plan =
+		added > 0
+			? ` ${due.planned} ${due.planned === 1 ? "was" : "were"} planned at midnight and ${added} added during the day: the completion rate is measured against the ${due.planned} only.`
+			: "";
+	const waiting = due.waiting > 0 ? " Waiting on others isn't counted." : "";
+	return `${base}${plan}${waiting}`;
 }
 
 // A row's completion rate, as the tile's, off Today.
@@ -337,7 +362,7 @@ function rateLine(row: Row) {
 	const rate = rateOf(row);
 	return rate === null
 		? ""
-		: `Completion rate ${Math.round(rate * 100)}%, of ${plural(row.base ?? 0, "task")} finished, put off or due.`;
+		: `Completion rate ${Math.round(rate * 100)}%, of ${plural(row.base ?? 0, "task")} planned: due as their day began, or already started and finished early. Other work scores as a bonus.`;
 }
 
 function doneLine(points: number, tasks: RangeTask[]) {
@@ -356,7 +381,10 @@ function doneGroups(tasks: RangeTask[]): TaskGroup[] {
 		label: p.label,
 		color: p.color,
 		section: "section" in p ? p.section : undefined,
-		tasks: tasks.filter((t) => t.outcome === p.key),
+		// Bonus tasks under their own heading, whatever their outcome.
+		tasks: tasks.filter((t) =>
+			p.key === "bonus" ? t.bonus : !t.bonus && t.outcome === p.key,
+		),
 	}));
 }
 
@@ -689,6 +717,8 @@ function BarRowContent({
 							{row.due.total > 0
 								? `${row.due.done}/${row.due.total} due · ${Math.round((row.due.done / row.due.total) * 100)}%`
 								: "nothing due today"}
+							{row.due.total > row.due.planned &&
+								` · ${row.due.total - row.due.planned} added today`}
 							{row.due.waiting > 0 && ` · ${row.due.waiting} waiting`}
 						</span>
 					)}

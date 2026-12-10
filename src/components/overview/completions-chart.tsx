@@ -33,6 +33,10 @@ type Point = {
 	notDone: number;
 	// Due in the bucket and still open: not drawn, but part of the rate.
 	open: number;
+	// The bar's rate, as the tile's: points over the tasks on its days'
+	// plans. Work that wasn't on the plan adds points only.
+	points: number;
+	base: number;
 	// The tasks behind the counts, open ones included.
 	tasks: {
 		id: string;
@@ -58,12 +62,10 @@ function topOf(p: Point) {
 
 const total = (p: Point) => STACK.reduce((n, k) => n + p[k], 0);
 
-// The bar's completion rate, worked out like the tile's: points (completed
-// 1, partial ½) over every resolved task plus the open ones due in it. Null
-// when there's nothing in it.
+// The bar's completion rate, worked out on the server like the tile's. Null
+// when nothing was planned in it.
 function rateOf(p: Point) {
-	const n = total(p) + p.open;
-	return n > 0 ? (p.completed + p.partial / 2) / n : null;
+	return p.base > 0 ? p.points / p.base : null;
 }
 
 const percent = (x: number) => `${Math.round(x * 100)}%`;
@@ -245,7 +247,7 @@ function rateLine(p: Point) {
 	const rate = rateOf(p);
 	return rate === null
 		? "Nothing finished or due."
-		: `${percent(rate)} rate: completed, plus half of partial, over everything finished, put off or still open.`;
+		: `${percent(rate)} rate: points over the ${p.base} planned tasks: due as each day began, or already started and finished early. Other work scores as a bonus.`;
 }
 
 // A bar's tasks by outcome, bottom of the stack first, then the open ones.
