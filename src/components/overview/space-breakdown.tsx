@@ -370,8 +370,8 @@ function rateLine(row: Row) {
 				    the dialog. */}
 			<span className="hidden md:inline">
 				{" "}
-				Planned is due as the day began, or started and finished early. Other
-				work scores as a bonus.
+				Planned is due as the day began, started and finished early, or in Work.
+				Other work scores as a bonus.
 			</span>
 		</>
 	);

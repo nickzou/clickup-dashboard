@@ -167,6 +167,15 @@ export function getOverviewStats(
 		tz,
 	);
 	const planned = (id: string, day: string) => plan.has(`${id}:${day}`);
+	// The Work space, by name: what comes up there is the job, not extra.
+	const workSpaces = new Set(
+		db
+			.select({ id: spaces.id })
+			.from(spaces)
+			.where(eq(sql`lower(${spaces.name})`, "work"))
+			.all()
+			.map((s) => s.id),
+	);
 	// The base per day, for the Completions bars' rates.
 	const basePerDay = new Map<string, number>();
 	const countBase = (day: string) =>
@@ -247,9 +256,12 @@ export function getOverviewStats(
 		if (inRange) outcomes[outcome]++;
 		if (outcome === "excluded") continue;
 		// On the plan: due that day as it began, or underway (started, due
-		// later) and finished early. Anything else is a bonus.
+		// later) and finished early, or work from the Work space, where
+		// things come up in the day as part of the job. Anything else is a
+		// bonus.
 		const onPlan =
 			planned(c.id, key) ||
+			workSpaces.has(c.spaceId) ||
 			underwayOn(
 				c,
 				key,
