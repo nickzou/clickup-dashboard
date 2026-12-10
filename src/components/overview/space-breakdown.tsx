@@ -1,5 +1,6 @@
 import { ChevronRight, Folder } from "lucide-react";
 import { Fragment, type ReactNode, useState } from "react";
+import { BONUS_FILL } from "#/components/overview/outcome-breakdown";
 import {
 	TaskBreakdownDialog,
 	type TaskGroup,
@@ -767,10 +768,6 @@ function BarRowContent({
 // Off Today, two bars close together, each labeled: the row's share of all
 // points in the range, in its space's color, and how much of its own work
 // got done, its completion rate.
-// Light diagonal stripes over the completed color: more done than planned.
-const OVER_PLAN =
-	"repeating-linear-gradient(-45deg, transparent 0 3px, rgb(255 255 255 / 0.4) 3px 5px), var(--outcome-completed)";
-
 function ShareAndRate({
 	row,
 	grand,
@@ -794,7 +791,7 @@ function ShareAndRate({
 		{
 			key: "done",
 			width: Math.min(rate ?? 0, 1),
-			color: over ? OVER_PLAN : "var(--outcome-completed)",
+			color: over ? BONUS_FILL : "var(--outcome-completed)",
 			label: rate === null ? "nothing due" : `${Math.round(rate * 100)}% done`,
 			title: over ? "Over 100%: bonus work beyond the plan" : undefined,
 		},

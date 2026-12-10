@@ -10,6 +10,7 @@ import {
 	XAxis,
 	YAxis,
 } from "recharts";
+import { BONUS_FILL } from "#/components/overview/outcome-breakdown";
 import {
 	TaskBreakdownDialog,
 	type TaskGroup,
@@ -27,8 +28,10 @@ import { cn } from "#/lib/utils";
 
 type Point = {
 	date: string;
+	// On the plan; bonus is finished work that wasn't.
 	completed: number;
 	partial: number;
+	bonus: number;
 	putOff: number;
 	notDone: number;
 	// Due in the bucket and still open: not drawn, but part of the rate.
@@ -46,11 +49,12 @@ type Point = {
 };
 
 // Bottom to top. Colors match the Outcomes card.
-const STACK = ["completed", "partial", "putOff", "notDone"] as const;
+const STACK = ["completed", "partial", "bonus", "putOff", "notDone"] as const;
 
 const config = {
 	completed: { label: "Completed", color: "var(--outcome-completed)" },
 	partial: { label: "Partial", color: "var(--outcome-partial)" },
+	bonus: { label: "Bonus", color: "var(--outcome-completed)" },
 	putOff: { label: "Put off", color: "var(--outcome-put-off)" },
 	notDone: { label: "Not done", color: "var(--outcome-not-done)" },
 } satisfies ChartConfig;
@@ -59,6 +63,14 @@ const config = {
 function topOf(p: Point) {
 	return [...STACK].reverse().find((k) => p[k] > 0);
 }
+
+// Bonus is striped: drawn with the SVG pattern below, shown as a CSS
+// gradient in the legend and task lists.
+const BONUS_PATTERN = "completions-bonus";
+const fillOf = (key: (typeof STACK)[number]) =>
+	key === "bonus" ? `url(#${BONUS_PATTERN})` : `var(--color-${key})`;
+const swatchOf = (key: (typeof STACK)[number]) =>
+	key === "bonus" ? BONUS_FILL : config[key].color;
 
 const total = (p: Point) => STACK.reduce((n, k) => n + p[k], 0);
 
@@ -147,6 +159,18 @@ export function CompletionsChart({
 					}}
 					margin={{ top: labeled ? 22 : 8, right: 0, left: 0, bottom: 0 }}
 				>
+					<defs>
+						<pattern
+							id={BONUS_PATTERN}
+							width={5}
+							height={5}
+							patternUnits="userSpaceOnUse"
+							patternTransform="rotate(45)"
+						>
+							<rect width={5} height={5} fill="var(--outcome-completed)" />
+							<rect x={3} width={2} height={5} fill="white" fillOpacity={0.4} />
+						</pattern>
+					</defs>
 					<CartesianGrid vertical={false} />
 					<XAxis
 						dataKey="date"
@@ -186,7 +210,7 @@ export function CompletionsChart({
 							key={key}
 							dataKey={key}
 							stackId="outcomes"
-							fill={`var(--color-${key})`}
+							fill={fillOf(key)}
 							maxBarSize={24}
 							// A thin card-colored edge separates stacked segments.
 							stroke="var(--card)"
@@ -228,7 +252,7 @@ function Legend() {
 				<div key={key} className="flex items-center gap-1.5 whitespace-nowrap">
 					<div
 						className="h-2 w-2 shrink-0 rounded-[2px]"
-						style={{ backgroundColor: config[key].color }}
+						style={{ background: swatchOf(key) }}
 					/>
 					{config[key].label}
 				</div>
@@ -274,7 +298,7 @@ function groupsOf(p: Point): TaskGroup[] {
 		...STACK.map((key) => ({
 			key,
 			label: config[key].label,
-			color: config[key].color,
+			color: swatchOf(key),
 			tasks: of(key),
 			note: percent(p[key] / Math.max(1, total(p))),
 		})),

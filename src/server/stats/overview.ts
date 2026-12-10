@@ -43,15 +43,19 @@ const DONE_TYPES = ["done", "closed"];
 const HEATMAP_WEEKS = 53;
 const DAY_MS = 24 * 60 * 60 * 1000;
 
+// Completed and partial count tasks on their day's plan; bonus, the ones
+// finished (fully or in part) that weren't.
 type OutcomeCounts = {
 	completed: number;
 	partial: number;
+	bonus: number;
 	putOff: number;
 	notDone: number;
 };
 const emptyOutcomeCounts = (): OutcomeCounts => ({
 	completed: 0,
 	partial: 0,
+	bonus: 0,
 	putOff: 0,
 	notDone: 0,
 });
@@ -231,10 +235,12 @@ export function getOverviewStats(
 	// open (below). Likewise for the comparison period.
 	let resolvedInRange = 0;
 	let resolvedPrev = 0;
-	// Finished tasks in range by outcome (task counts, not points).
+	// Finished tasks in range by outcome (task counts, not points). Done
+	// off the plan counts as bonus instead of completed or partial.
 	const outcomes = {
 		completed: 0,
 		partial: 0,
+		bonus: 0,
 		putOff: 0,
 		notDone: 0,
 		excluded: 0,
@@ -253,8 +259,10 @@ export function getOverviewStats(
 		if (!outcome) continue;
 		const key = completionDay(c.markedAt, c.due, tz);
 		const inRange = key >= from && key <= to;
-		if (inRange) outcomes[outcome]++;
-		if (outcome === "excluded") continue;
+		if (outcome === "excluded") {
+			if (inRange) outcomes.excluded++;
+			continue;
+		}
 		// On the plan: due that day as it began, or underway (started, due
 		// later) and finished early, or work from the Work space, where
 		// things come up in the day as part of the job. Anything else is a
@@ -270,7 +278,10 @@ export function getOverviewStats(
 			);
 		if (!inRange && onPlan && key >= prevFrom && key <= prevTo) resolvedPrev++;
 		const points = POINTS[outcome];
+		const bonus = !onPlan && points > 0;
+		const shown = bonus ? "bonus" : outcome;
 		if (inRange) {
+			outcomes[shown]++;
 			const task = { id: c.id, name: c.name, outcome };
 			if (onPlan) {
 				resolvedInRange++;
@@ -280,9 +291,9 @@ export function getOverviewStats(
 				addBonus(c.spaceId, c.listId, { ...task, bonus: true });
 			}
 			const day = perDayOutcome.get(key) ?? emptyOutcomeCounts();
-			day[outcome]++;
+			day[shown]++;
 			perDayOutcome.set(key, day);
-			addTask(key, { id: c.id, name: c.name, outcome });
+			addTask(key, { id: c.id, name: c.name, outcome: shown });
 		}
 		if (points === 0) continue;
 
@@ -349,6 +360,7 @@ export function getOverviewStats(
 			if (day) {
 				acc.completed += day.completed;
 				acc.partial += day.partial;
+				acc.bonus += day.bonus;
 				acc.putOff += day.putOff;
 				acc.notDone += day.notDone;
 			}

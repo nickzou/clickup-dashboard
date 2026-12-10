@@ -1,8 +1,14 @@
 import { plural } from "#/lib/format";
 
+// Light diagonal stripes over the completed color: done beyond the plan.
+// The Completions chart draws the same as an SVG pattern.
+export const BONUS_FILL =
+	"repeating-linear-gradient(-45deg, transparent 0 3px, rgb(255 255 255 / 0.4) 3px 5px), var(--outcome-completed)";
+
 type Counts = {
 	completed: number;
 	partial: number;
+	bonus: number;
 	putOff: number;
 	notDone: number;
 	excluded: number;
@@ -25,6 +31,12 @@ const ROWS: {
 		label: "Partial",
 		hint: "½ point each",
 		color: "var(--outcome-partial)",
+	},
+	{
+		key: "bonus",
+		label: "Bonus",
+		hint: "done, not on the plan",
+		color: BONUS_FILL,
 	},
 	{
 		key: "putOff",
