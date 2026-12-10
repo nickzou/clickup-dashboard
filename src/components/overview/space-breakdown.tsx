@@ -186,11 +186,14 @@ export function SpaceBreakdown({
 	const groupsOf = (row: Row) =>
 		row.due ? dueGroups(row) : doneGroups(doneById.get(row.id) ?? []);
 	const lineOf = (row: Row) =>
-		row.due
-			? dueLine(row.due)
-			: [doneLine(row.count, doneById.get(row.id) ?? []), rateLine(row)]
-					.filter(Boolean)
-					.join(" ");
+		row.due ? (
+			dueLine(row.due)
+		) : (
+			<>
+				{doneLine(row.count, doneById.get(row.id) ?? [])}
+				{rateLine(row)}
+			</>
+		);
 	// Spaces and folders with rows under them fold away; the choice is saved.
 	const { collapsed, toggle, setAll } = useCollapsed();
 	const foldable = [
@@ -360,9 +363,18 @@ function rateOf(row: Row) {
 
 function rateLine(row: Row) {
 	const rate = rateOf(row);
-	return rate === null
-		? ""
-		: `Completion rate ${Math.round(rate * 100)}%, of ${plural(row.base ?? 0, "task")} planned: due as their day began, or already started and finished early. Other work scores as a bonus.`;
+	return rate === null ? null : (
+		<>
+			{` Rate ${Math.round(rate * 100)}% of ${row.base ?? 0} planned.`}
+			{/* What "planned" means, on wider screens: on a phone it crowds
+				    the dialog. */}
+			<span className="hidden md:inline">
+				{" "}
+				Planned is due as the day began, or started and finished early. Other
+				work scores as a bonus.
+			</span>
+		</>
+	);
 }
 
 function doneLine(points: number, tasks: RangeTask[]) {

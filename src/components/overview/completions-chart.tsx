@@ -245,9 +245,25 @@ function barTitle(p: Point, bucket: "day" | "week") {
 
 function rateLine(p: Point) {
 	const rate = rateOf(p);
-	return rate === null
-		? "Nothing finished or due."
-		: `${percent(rate)} rate: points over the ${p.base} planned tasks: due as each day began, or already started and finished early. Other work scores as a bonus.`;
+	return rate === null ? (
+		"Nothing finished or due."
+	) : (
+		<>
+			{percent(rate)} of {p.base} planned.
+			<PlanNote />
+		</>
+	);
+}
+
+// What "planned" means, on wider screens: on a phone it crowds the dialog.
+function PlanNote() {
+	return (
+		<span className="hidden md:inline">
+			{" "}
+			Planned is due as the day began, or started and finished early. Other work
+			scores as a bonus.
+		</span>
+	);
 }
 
 // A bar's tasks by outcome, bottom of the stack first, then the open ones.
