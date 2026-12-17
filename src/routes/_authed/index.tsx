@@ -2,7 +2,10 @@ import { useSuspenseQuery } from "@tanstack/react-query";
 import { createFileRoute, useNavigate } from "@tanstack/react-router";
 import { CloudOff } from "lucide-react";
 import { EmptyState } from "#/components/empty-state";
-import { CompletionsChart } from "#/components/overview/completions-chart";
+import {
+	CompletionsChart,
+	TrendToggle,
+} from "#/components/overview/completions-chart";
 import { OverviewFilters } from "#/components/overview/filters";
 import { Heatmap } from "#/components/overview/heatmap";
 import { CompletedLine, KpiTile } from "#/components/overview/kpi-tile";
@@ -13,6 +16,7 @@ import { UpcomingList } from "#/components/overview/upcoming-list";
 import { WaitingList } from "#/components/overview/waiting-list";
 import {
 	Card,
+	CardAction,
 	CardContent,
 	CardDescription,
 	CardHeader,
@@ -156,12 +160,21 @@ function OverviewPage() {
 								? "Completed today, by space"
 								: `How each ${data.bucket}'s finished tasks resolved over ${range.text}`}
 						</CardDescription>
+						{data.bucket !== "space" && (
+							<CardAction>
+								<TrendToggle />
+							</CardAction>
+						)}
 					</CardHeader>
 					<CardContent>
 						{data.bucket === "space" ? (
 							bySpace
 						) : (
-							<CompletionsChart data={data.series} bucket={data.bucket} />
+							<CompletionsChart
+								data={data.series}
+								bucket={data.bucket}
+								today={data.today}
+							/>
 						)}
 					</CardContent>
 				</Card>
