@@ -13,6 +13,7 @@ import { Route as AuthedRouteImport } from './routes/_authed'
 import { Route as LoginRouteImport } from './routes/login'
 import { Route as AuthedIndexRouteImport } from './routes/_authed/index'
 import { Route as AuthedDeadlinesRouteImport } from './routes/_authed/deadlines'
+import { Route as AuthedHealthRouteImport } from './routes/_authed/health'
 import { Route as AuthedInboxRouteImport } from './routes/_authed/inbox'
 import { Route as AuthedProjectsRouteImport } from './routes/_authed/projects'
 import { Route as AuthedSettingsRouteImport } from './routes/_authed/settings'
@@ -37,6 +38,11 @@ const AuthedIndexRoute = AuthedIndexRouteImport.update({
 const AuthedDeadlinesRoute = AuthedDeadlinesRouteImport.update({
   id: '/deadlines',
   path: '/deadlines',
+  getParentRoute: () => AuthedRoute,
+} as any)
+const AuthedHealthRoute = AuthedHealthRouteImport.update({
+  id: '/health',
+  path: '/health',
   getParentRoute: () => AuthedRoute,
 } as any)
 const AuthedInboxRoute = AuthedInboxRouteImport.update({
@@ -74,6 +80,7 @@ export interface FileRoutesByFullPath {
   '/': typeof AuthedIndexRoute
   '/login': typeof LoginRoute
   '/deadlines': typeof AuthedDeadlinesRoute
+  '/health': typeof AuthedHealthRoute
   '/inbox': typeof AuthedInboxRoute
   '/projects': typeof AuthedProjectsRoute
   '/settings': typeof AuthedSettingsRoute
@@ -84,6 +91,7 @@ export interface FileRoutesByFullPath {
 export interface FileRoutesByTo {
   '/login': typeof LoginRoute
   '/deadlines': typeof AuthedDeadlinesRoute
+  '/health': typeof AuthedHealthRoute
   '/inbox': typeof AuthedInboxRoute
   '/projects': typeof AuthedProjectsRoute
   '/settings': typeof AuthedSettingsRoute
@@ -97,6 +105,7 @@ export interface FileRoutesById {
   '/_authed': typeof AuthedRouteWithChildren
   '/login': typeof LoginRoute
   '/_authed/deadlines': typeof AuthedDeadlinesRoute
+  '/_authed/health': typeof AuthedHealthRoute
   '/_authed/inbox': typeof AuthedInboxRoute
   '/_authed/projects': typeof AuthedProjectsRoute
   '/_authed/settings': typeof AuthedSettingsRoute
@@ -111,6 +120,7 @@ export interface FileRouteTypes {
     | '/'
     | '/login'
     | '/deadlines'
+    | '/health'
     | '/inbox'
     | '/projects'
     | '/settings'
@@ -121,6 +131,7 @@ export interface FileRouteTypes {
   to:
     | '/login'
     | '/deadlines'
+    | '/health'
     | '/inbox'
     | '/projects'
     | '/settings'
@@ -133,6 +144,7 @@ export interface FileRouteTypes {
     | '/_authed'
     | '/login'
     | '/_authed/deadlines'
+    | '/_authed/health'
     | '/_authed/inbox'
     | '/_authed/projects'
     | '/_authed/settings'
@@ -176,6 +188,13 @@ declare module '@tanstack/react-router' {
       path: '/deadlines'
       fullPath: '/deadlines'
       preLoaderRoute: typeof AuthedDeadlinesRouteImport
+      parentRoute: typeof AuthedRoute
+    }
+    '/_authed/health': {
+      id: '/_authed/health'
+      path: '/health'
+      fullPath: '/health'
+      preLoaderRoute: typeof AuthedHealthRouteImport
       parentRoute: typeof AuthedRoute
     }
     '/_authed/inbox': {
@@ -225,6 +244,7 @@ declare module '@tanstack/react-router' {
 
 interface AuthedRouteChildren {
   AuthedDeadlinesRoute: typeof AuthedDeadlinesRoute
+  AuthedHealthRoute: typeof AuthedHealthRoute
   AuthedInboxRoute: typeof AuthedInboxRoute
   AuthedProjectsRoute: typeof AuthedProjectsRoute
   AuthedSettingsRoute: typeof AuthedSettingsRoute
@@ -235,6 +255,7 @@ interface AuthedRouteChildren {
 
 const AuthedRouteChildren: AuthedRouteChildren = {
   AuthedDeadlinesRoute: AuthedDeadlinesRoute,
+  AuthedHealthRoute: AuthedHealthRoute,
   AuthedInboxRoute: AuthedInboxRoute,
   AuthedProjectsRoute: AuthedProjectsRoute,
   AuthedSettingsRoute: AuthedSettingsRoute,

@@ -1,6 +1,7 @@
 import {
 	CalendarClock,
 	FolderKanban,
+	HeartPulse,
 	Inbox,
 	LayoutDashboard,
 	ListChecks,
@@ -17,6 +18,7 @@ export type NavItem = {
 		| "/deadlines"
 		| "/projects"
 		| "/tasks"
+		| "/health"
 		| "/settings";
 	label: string;
 	icon: LucideIcon;
@@ -29,6 +31,7 @@ export const navItems: NavItem[] = [
 	{ to: "/deadlines", label: "Deadlines", icon: CalendarClock },
 	{ to: "/projects", label: "Projects", icon: FolderKanban },
 	{ to: "/tasks", label: "Tasks", icon: ListChecks },
+	{ to: "/health", label: "Health", icon: HeartPulse },
 ];
 
 // Sits in the sidebar footer, above Sign out.

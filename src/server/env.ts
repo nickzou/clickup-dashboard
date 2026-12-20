@@ -21,6 +21,11 @@ const schema = z.object({
 		.default("true")
 		.transform((v) => v === "true"),
 	SYNC_INTERVAL_MINUTES: z.coerce.number().int().min(5).default(15),
+	// Polar AccessLink: an OAuth access token (they don't expire) and the
+	// Polar user id it was issued for (x_user_id). Both or the Health page
+	// says it isn't set up.
+	POLAR_ACCESS_TOKEN: z.string().optional(),
+	POLAR_USER_ID: z.string().optional(),
 });
 
 export type Env = z.infer<typeof schema>;
