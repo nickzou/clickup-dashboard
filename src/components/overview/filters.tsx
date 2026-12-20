@@ -1,4 +1,4 @@
-import { CalendarRange, Check, ChevronDown } from "lucide-react";
+import { CalendarRange, CalendarX2, Check, ChevronDown } from "lucide-react";
 import { useState } from "react";
 import { Button } from "#/components/ui/button";
 import {
@@ -13,8 +13,10 @@ import {
 	SelectTrigger,
 	SelectValue,
 } from "#/components/ui/select";
+import { Toggle } from "#/components/ui/toggle";
 import { cn } from "#/lib/utils";
 import {
+	canExcludeToday,
 	RANGE_GROUPS,
 	RANGE_KEYS,
 	RANGES,
@@ -26,13 +28,19 @@ const ALL = "all";
 export function OverviewFilters({
 	range,
 	space,
+	excludeToday,
 	spaces,
 	onChange,
 }: {
 	range: RangeKey;
 	space?: string;
+	excludeToday?: boolean;
 	spaces: { id: string; name: string }[];
-	onChange: (next: { range?: RangeKey; space?: string | undefined }) => void;
+	onChange: (next: {
+		range?: RangeKey;
+		space?: string | undefined;
+		excludeToday?: boolean | undefined;
+	}) => void;
 }) {
 	return (
 		// On phones the two menus split one row evenly.
@@ -57,6 +65,18 @@ export function OverviewFilters({
 					))}
 				</SelectContent>
 			</Select>
+			{/* Kept in the URL across ranges; shown where it makes a difference. */}
+			{canExcludeToday(range) && (
+				<Toggle
+					variant="outline"
+					pressed={!!excludeToday}
+					onPressedChange={(on) => onChange({ excludeToday: on || undefined })}
+					className="col-span-2 font-normal md:col-span-1"
+				>
+					<CalendarX2 className="text-muted-foreground" aria-hidden />
+					Exclude today
+				</Toggle>
+			)}
 		</div>
 	);
 }

@@ -46,6 +46,10 @@ function OverviewPage() {
 	});
 	const { kpis } = data;
 	const range = RANGES[search.range];
+	// "over {over}" in the cards' descriptions.
+	const over = data.excludeToday
+		? `${range.text}, through yesterday`
+		: range.text;
 	// Of resolved tasks, in whole percent; null when nothing was resolved.
 	const percent = (r: number | null) =>
 		r === null ? null : Math.round(r * 100);
@@ -63,6 +67,7 @@ function OverviewPage() {
 		<OverviewFilters
 			range={search.range}
 			space={search.space}
+			excludeToday={search.excludeToday}
 			spaces={data.spaces}
 			onChange={(next) =>
 				navigate({ search: (prev) => ({ ...prev, ...next }), replace: true })
@@ -106,7 +111,7 @@ function OverviewPage() {
 							: {
 									current: rate,
 									previous: ratePrev,
-									label: comparisonLabel(search.range, data.today),
+									label: comparisonLabel(search.range, data.today, data.to),
 									unit: "pts",
 								}
 					}
@@ -142,7 +147,7 @@ function OverviewPage() {
 						<CardDescription>
 							{search.range === "today"
 								? "How today's finished tasks resolved"
-								: `How finished tasks resolved over ${range.text}`}
+								: `How finished tasks resolved over ${over}`}
 						</CardDescription>
 					</CardHeader>
 					<CardContent>
@@ -158,7 +163,7 @@ function OverviewPage() {
 						<CardDescription>
 							{data.bucket === "space"
 								? "Completed today, by space"
-								: `How each ${data.bucket}'s finished tasks resolved over ${range.text}`}
+								: `How each ${data.bucket}'s finished tasks resolved over ${over}`}
 						</CardDescription>
 						{data.bucket !== "space" && (
 							<CardAction>
@@ -224,7 +229,7 @@ function OverviewPage() {
 						<CardHeader>
 							<CardTitle>By space</CardTitle>
 							<CardDescription>
-								Points completed over {range.text}, and each space's share
+								Points completed over {over}, and each space's share
 							</CardDescription>
 						</CardHeader>
 						<CardContent>{bySpace}</CardContent>

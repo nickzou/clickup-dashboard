@@ -13,6 +13,8 @@ export const overviewInput = z.object({
 	// Unknown values (old or mistyped links) fall back to the default.
 	range: z.enum(RANGE_KEYS).default("today").catch("today"),
 	space: z.string().optional(),
+	// Ranges that run through today stop at yesterday instead.
+	excludeToday: z.boolean().optional().catch(undefined),
 });
 export type OverviewInput = z.infer<typeof overviewInput>;
 
@@ -23,6 +25,7 @@ export const getOverview = createServerFn({ method: "GET" })
 		getOverviewStats(getDb(), {
 			range: data.range,
 			spaceId: data.space,
+			excludeToday: data.excludeToday,
 			timeZone: env().TZ,
 		}),
 	);

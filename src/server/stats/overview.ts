@@ -37,7 +37,12 @@ import {
 import { isWaiting, outcomeOf, POINTS } from "./outcomes";
 import { planOf } from "./plan";
 import { underwayOn } from "./plan-days";
-import { RANGES, type RangeDef, type RangeKey } from "./ranges";
+import {
+	canExcludeToday,
+	RANGES,
+	type RangeDef,
+	type RangeKey,
+} from "./ranges";
 
 const DONE_TYPES = ["done", "closed"];
 const HEATMAP_WEEKS = 53;
@@ -132,16 +137,30 @@ function completionDay(markedAt: number, due: number | null, tz: string) {
 
 export function getOverviewStats(
 	db: Db,
-	opts: { range: RangeKey; spaceId?: string; timeZone: string },
+	opts: {
+		range: RangeKey;
+		spaceId?: string;
+		excludeToday?: boolean;
+		timeZone: string;
+	},
 ) {
 	const { range, spaceId, timeZone: tz } = opts;
 	const now = Date.now();
 	const today = dayKey(now, tz);
 	const def: RangeDef = RANGES[range];
-	const bounds = def.bounds(today);
+	// With today left out the range runs to yesterday, unless that would
+	// leave it empty (This week on a Sunday).
+	const yesterday = addDays(today, -1);
+	const shortened = def.bounds(today, yesterday);
+	const excludeToday =
+		!!opts.excludeToday &&
+		canExcludeToday(range) &&
+		shortened.from <= yesterday;
+	const end = excludeToday ? yesterday : today;
+	const bounds = excludeToday ? shortened : def.bounds(today, today);
 	const { from, prevFrom, prevTo } = bounds;
-	// The range's last day: today, unless it ended earlier (Last week).
-	const to = bounds.to ?? today;
+	// The range's last day: `end`, unless it ended earlier (Last week).
+	const to = bounds.to ?? end;
 	const { bucket } = def;
 
 	// Unprocessed captures in the Inbox space count toward nothing.
@@ -629,6 +648,8 @@ export function getOverviewStats(
 	return {
 		today,
 		from,
+		to,
+		excludeToday,
 		bucket,
 		kpis: {
 			completed,

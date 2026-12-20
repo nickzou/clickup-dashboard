@@ -10,14 +10,19 @@ export type RangeDef = {
 	group: (typeof RANGE_GROUPS)[number];
 	// "over {text}" in chart descriptions
 	text: string;
-	// "vs {prevText}" under the completion rate, given today's key
-	prevText: string | ((today: string) => string);
+	// "vs {prevText}" under the completion rate, given today's key and the
+	// range's last day (see bounds)
+	prevText: string | ((today: string, end: string) => string);
 	// The Completions chart: by space (today), per day, or per week.
 	bucket: "space" | "day" | "week";
 	// First (and, for a range that ended before today, last) day of the range
-	// and the comparison period, given today's key. Ranges end today unless
-	// they say otherwise.
-	bounds: (today: string) => {
+	// and the comparison period, given today's key and `end`, the day the
+	// range runs up to: today, or yesterday with today left out. Ranges end
+	// on `end` unless they say otherwise.
+	bounds: (
+		today: string,
+		end: string,
+	) => {
 		from: string;
 		to?: string;
 		prevFrom: string;
@@ -25,9 +30,9 @@ export type RangeDef = {
 	};
 };
 
-// The last `n` days including today, compared with the `n` days before.
-const lastDays = (n: number) => (today: string) => {
-	const from = addDays(today, -(n - 1));
+// The last `n` days up to `end`, compared with the `n` days before.
+const lastDays = (n: number) => (_today: string, end: string) => {
+	const from = addDays(end, -(n - 1));
 	return { from, prevFrom: addDays(from, -n), prevTo: addDays(from, -1) };
 };
 
@@ -53,17 +58,17 @@ export const RANGES = {
 		label: "This week",
 		group: "Week",
 		text: "this week",
-		prevText: (today) => {
-			const day = weekdayShort(today);
+		prevText: (_today, end) => {
+			const day = weekdayShort(end);
 			return day === "Sun" ? "last Sunday" : `last Sun–${day}`;
 		},
 		bucket: "day",
-		bounds: (today) => {
+		bounds: (today, end) => {
 			const from = weekStart(today);
 			return {
 				from,
 				prevFrom: addDays(from, -7),
-				prevTo: addDays(today, -7),
+				prevTo: addDays(end, -7),
 			};
 		},
 	},
@@ -102,12 +107,12 @@ export const RANGES = {
 		text: "the last 4 weeks",
 		prevText: "previous 4 weeks",
 		bucket: "week",
-		bounds: (today) => {
+		bounds: (today, end) => {
 			const from = addDays(weekStart(today), -21);
 			return {
 				from,
 				prevFrom: addDays(from, -28),
-				prevTo: addDays(today, -28),
+				prevTo: addDays(end, -28),
 			};
 		},
 	},
@@ -139,8 +144,17 @@ export const RANGES = {
 
 export type RangeKey = keyof typeof RANGES;
 
-export function comparisonLabel(range: RangeKey, today: string): string {
+export function comparisonLabel(
+	range: RangeKey,
+	today: string,
+	end: string,
+): string {
 	const { prevText } = RANGES[range] as RangeDef;
-	return typeof prevText === "function" ? prevText(today) : prevText;
+	return typeof prevText === "function" ? prevText(today, end) : prevText;
 }
+
+// Whether a range runs through today, so leaving today out changes it. Not
+// Today itself, which is nothing but today, nor Last week, which ended.
+export const canExcludeToday = (range: RangeKey) =>
+	range !== "today" && range !== "lastWeek";
 export const RANGE_KEYS = Object.keys(RANGES) as [RangeKey, ...RangeKey[]];
