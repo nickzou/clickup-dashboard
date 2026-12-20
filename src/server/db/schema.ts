@@ -2,6 +2,7 @@ import {
 	index,
 	integer,
 	primaryKey,
+	real,
 	sqliteTable,
 	text,
 } from "drizzle-orm/sqlite-core";
@@ -189,4 +190,54 @@ export const syncRuns = sqliteTable("sync_runs", {
 	tasksUpserted: integer().notNull().default(0),
 	requests: integer().notNull().default(0),
 	error: text(),
+});
+
+// Polar, one row per day, refreshed on every sync from AccessLink's last
+// 28 days, which is all it serves: kept here, the history outlives that.
+// `raw` is Polar's object as sent, for fields not given a column yet.
+// Durations are seconds. Times are the watch's local ISO strings.
+
+// Daily activity, dated by the day's local start.
+export const polarActivity = sqliteTable("polar_activity", {
+	date: text().primaryKey(),
+	calories: integer(),
+	activeCalories: integer(),
+	steps: integer(),
+	activeSeconds: integer(),
+	// Meters, estimated from steps.
+	distance: real(),
+	raw: text({ mode: "json" }).$type<Record<string, unknown>>().notNull(),
+	syncedAt: integer().notNull(),
+});
+
+// A night, dated by the morning it ended.
+export const polarSleep = sqliteTable("polar_sleep", {
+	date: text().primaryKey(),
+	sleepStart: text(),
+	sleepEnd: text(),
+	lightSeconds: integer(),
+	deepSeconds: integer(),
+	remSeconds: integer(),
+	interruptionSeconds: integer(),
+	score: integer(),
+	goalSeconds: integer(),
+	cycles: integer(),
+	raw: text({ mode: "json" }).$type<Record<string, unknown>>().notNull(),
+	syncedAt: integer().notNull(),
+});
+
+// Nightly Recharge for the same night: how the body recovered.
+export const polarRecharge = sqliteTable("polar_recharge", {
+	date: text().primaryKey(),
+	// Polar's 1 (very poor) to 6 (very good).
+	status: integer(),
+	// -10 to +10.
+	ansCharge: real(),
+	heartRateAvg: integer(),
+	// Milliseconds.
+	hrvAvg: integer(),
+	// Breaths a minute.
+	breathingRateAvg: real(),
+	raw: text({ mode: "json" }).$type<Record<string, unknown>>().notNull(),
+	syncedAt: integer().notNull(),
 });

@@ -11,6 +11,7 @@ import { syncRuns, tasks, workspaces } from "../db/schema";
 import { env, teamIds } from "../env";
 import { syncCustomFields, syncTaskTypes } from "./fields";
 import { syncHierarchy, syncMissingParents } from "./hierarchy";
+import { syncPolar } from "./polar";
 import { recheckShownTasks, syncTasks } from "./tasks";
 import { syncTimeEntries } from "./time-entries";
 
@@ -211,6 +212,17 @@ async function run(db: Db, kind: SyncKind) {
 		clearInterval(heartbeat);
 		currentRunId = null;
 		currentAbort = null;
+	}
+	// Polar rides along on every run, whatever became of ClickUp's: a few
+	// requests, and the sync button then refreshes both. Its outcome shows
+	// on the Health page, not in sync_runs.
+	if (signal.aborted) return;
+	try {
+		const days = await syncPolar(db);
+		if (days !== null) console.info(`[sync] polar ok: ${days} rows`);
+	} catch (err) {
+		const message = err instanceof Error ? err.message : String(err);
+		console.error(`[sync] polar failed: ${message}`);
 	}
 }
 

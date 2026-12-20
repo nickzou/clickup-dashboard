@@ -1,5 +1,5 @@
-import { createFileRoute } from "@tanstack/react-router";
-import { Monitor, Moon, Sun } from "lucide-react";
+import { createFileRoute, Link } from "@tanstack/react-router";
+import { ChevronRight, Database, Monitor, Moon, Sun } from "lucide-react";
 import {
 	Card,
 	CardContent,
@@ -50,6 +50,25 @@ function SettingsPage() {
 					</ToggleGroup>
 				</CardContent>
 			</Card>
+			<Link to="/settings/data-model" className="group">
+				<Card className="transition-colors group-hover:bg-accent/50">
+					<CardHeader className="grid-cols-[auto_1fr_auto] items-center gap-x-3">
+						<Database
+							className="row-span-2 size-5 text-muted-foreground"
+							aria-hidden
+						/>
+						<CardTitle>Data model</CardTitle>
+						<ChevronRight
+							className="row-span-2 size-4 text-muted-foreground"
+							aria-hidden
+						/>
+						<CardDescription>
+							An appendix: the database's tables, where their data comes from
+							and how they connect.
+						</CardDescription>
+					</CardHeader>
+				</Card>
+			</Link>
 		</div>
 	);
 }

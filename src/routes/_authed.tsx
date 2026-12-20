@@ -30,8 +30,10 @@ export const Route = createFileRoute("/_authed")({
 function AuthedLayout() {
 	const { pathname } = useLocation();
 	const title =
-		[...navItems, settingsItem].find((i) => i.to === pathname)?.label ??
-		"Overview";
+		pathname === "/settings/data-model"
+			? "Data model"
+			: ([...navItems, settingsItem].find((i) => i.to === pathname)?.label ??
+				"Overview");
 
 	return (
 		// Starts collapsed to the icon rail; the trigger expands it.

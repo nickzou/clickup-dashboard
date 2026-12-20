@@ -6,7 +6,7 @@ import { EmptyState } from "#/components/empty-state";
 import { Button } from "#/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "#/components/ui/card";
 import { Skeleton } from "#/components/ui/skeleton";
-import { formatLongDay } from "#/lib/format";
+import { ago, formatLongDay } from "#/lib/format";
 import { type HealthDay, healthQuery, registerPolarUser } from "#/server/polar";
 
 export const Route = createFileRoute("/_authed/health")({
@@ -27,23 +27,26 @@ function HealthPage() {
 			/>
 		);
 	}
-	if (data.state === "error") {
-		return <PolarError status={data.status} path={data.path} />;
-	}
 	if (data.days.length === 0) {
-		return (
+		return data.error ? (
+			<PolarError status={data.error.status} path={data.error.path} />
+		) : (
 			<EmptyState
 				icon={HeartPulse}
 				title="Nothing from Polar yet"
-				description="Days show up here once the watch has synced to Polar Flow."
+				description="Days show up after the next sync, once the watch has synced to Polar Flow."
 			/>
 		);
 	}
 	return (
 		<div className="grid grid-cols-1 gap-4 md:gap-6">
+			{data.error && (
+				<PolarError status={data.error.status} path={data.error.path} />
+			)}
 			<p className="text-sm text-muted-foreground">
-				From Polar, the last 28 days at most. Sleep is filed under the morning
-				it ended.
+				Copied from Polar on every sync
+				{data.syncedAt && <>, last {ago(data.syncedAt)}</>}. Polar serves 28
+				days; the rest is kept here. Sleep is filed under the morning it ended.
 			</p>
 			{data.days.map((d) => (
 				<DayCard key={d.date} day={d} />
@@ -141,9 +144,9 @@ function Activity({ activity: a }: { activity: HealthDay["activity"] }) {
 							["Active time", duration(a.activeSeconds)],
 							[
 								"Distance",
-								a.distanceM === null
+								a.distance === null
 									? null
-									: `${(a.distanceM / 1000).toFixed(1)} km`,
+									: `${(a.distance / 1000).toFixed(1)} km`,
 							],
 						]}
 					/>

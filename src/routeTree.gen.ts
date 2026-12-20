@@ -20,6 +20,7 @@ import { Route as AuthedSettingsRouteImport } from './routes/_authed/settings'
 import { Route as AuthedTasksRouteImport } from './routes/_authed/tasks'
 import { Route as AuthedThroughputRouteImport } from './routes/_authed/throughput'
 import { Route as ApiHealthRouteImport } from './routes/api/health'
+import { Route as AuthedSettingsDataModelRouteImport } from './routes/_authed/settings_.data-model'
 
 const AuthedRoute = AuthedRouteImport.update({
   id: '/_authed',
@@ -75,6 +76,11 @@ const ApiHealthRoute = ApiHealthRouteImport.update({
   path: '/api/health',
   getParentRoute: () => rootRouteImport,
 } as any)
+const AuthedSettingsDataModelRoute = AuthedSettingsDataModelRouteImport.update({
+  id: '/settings_/data-model',
+  path: '/settings/data-model',
+  getParentRoute: () => AuthedRoute,
+} as any)
 
 export interface FileRoutesByFullPath {
   '/': typeof AuthedIndexRoute
@@ -87,6 +93,7 @@ export interface FileRoutesByFullPath {
   '/tasks': typeof AuthedTasksRoute
   '/throughput': typeof AuthedThroughputRoute
   '/api/health': typeof ApiHealthRoute
+  '/settings/data-model': typeof AuthedSettingsDataModelRoute
 }
 export interface FileRoutesByTo {
   '/login': typeof LoginRoute
@@ -99,6 +106,7 @@ export interface FileRoutesByTo {
   '/throughput': typeof AuthedThroughputRoute
   '/api/health': typeof ApiHealthRoute
   '/': typeof AuthedIndexRoute
+  '/settings/data-model': typeof AuthedSettingsDataModelRoute
 }
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
@@ -113,6 +121,7 @@ export interface FileRoutesById {
   '/_authed/throughput': typeof AuthedThroughputRoute
   '/api/health': typeof ApiHealthRoute
   '/_authed/': typeof AuthedIndexRoute
+  '/_authed/settings_/data-model': typeof AuthedSettingsDataModelRoute
 }
 export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
@@ -127,6 +136,7 @@ export interface FileRouteTypes {
     | '/tasks'
     | '/throughput'
     | '/api/health'
+    | '/settings/data-model'
   fileRoutesByTo: FileRoutesByTo
   to:
     | '/login'
@@ -139,6 +149,7 @@ export interface FileRouteTypes {
     | '/throughput'
     | '/api/health'
     | '/'
+    | '/settings/data-model'
   id:
     | '__root__'
     | '/_authed'
@@ -152,6 +163,7 @@ export interface FileRouteTypes {
     | '/_authed/throughput'
     | '/api/health'
     | '/_authed/'
+    | '/_authed/settings_/data-model'
   fileRoutesById: FileRoutesById
 }
 export interface RootRouteChildren {
@@ -239,6 +251,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ApiHealthRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/_authed/settings_/data-model': {
+      id: '/_authed/settings_/data-model'
+      path: '/settings/data-model'
+      fullPath: '/settings/data-model'
+      preLoaderRoute: typeof AuthedSettingsDataModelRouteImport
+      parentRoute: typeof AuthedRoute
+    }
   }
 }
 
@@ -251,6 +270,7 @@ interface AuthedRouteChildren {
   AuthedTasksRoute: typeof AuthedTasksRoute
   AuthedThroughputRoute: typeof AuthedThroughputRoute
   AuthedIndexRoute: typeof AuthedIndexRoute
+  AuthedSettingsDataModelRoute: typeof AuthedSettingsDataModelRoute
 }
 
 const AuthedRouteChildren: AuthedRouteChildren = {
@@ -262,6 +282,7 @@ const AuthedRouteChildren: AuthedRouteChildren = {
   AuthedTasksRoute: AuthedTasksRoute,
   AuthedThroughputRoute: AuthedThroughputRoute,
   AuthedIndexRoute: AuthedIndexRoute,
+  AuthedSettingsDataModelRoute: AuthedSettingsDataModelRoute,
 }
 
 const AuthedRouteWithChildren =
