@@ -15,6 +15,7 @@ import { Route as AuthedIndexRouteImport } from './routes/_authed/index'
 import { Route as AuthedDeadlinesRouteImport } from './routes/_authed/deadlines'
 import { Route as AuthedHealthRouteImport } from './routes/_authed/health'
 import { Route as AuthedInboxRouteImport } from './routes/_authed/inbox'
+import { Route as AuthedProductivityRouteImport } from './routes/_authed/productivity'
 import { Route as AuthedProjectsRouteImport } from './routes/_authed/projects'
 import { Route as AuthedSettingsRouteImport } from './routes/_authed/settings'
 import { Route as AuthedTasksRouteImport } from './routes/_authed/tasks'
@@ -49,6 +50,11 @@ const AuthedHealthRoute = AuthedHealthRouteImport.update({
 const AuthedInboxRoute = AuthedInboxRouteImport.update({
   id: '/inbox',
   path: '/inbox',
+  getParentRoute: () => AuthedRoute,
+} as any)
+const AuthedProductivityRoute = AuthedProductivityRouteImport.update({
+  id: '/productivity',
+  path: '/productivity',
   getParentRoute: () => AuthedRoute,
 } as any)
 const AuthedProjectsRoute = AuthedProjectsRouteImport.update({
@@ -88,6 +94,7 @@ export interface FileRoutesByFullPath {
   '/deadlines': typeof AuthedDeadlinesRoute
   '/health': typeof AuthedHealthRoute
   '/inbox': typeof AuthedInboxRoute
+  '/productivity': typeof AuthedProductivityRoute
   '/projects': typeof AuthedProjectsRoute
   '/settings': typeof AuthedSettingsRoute
   '/tasks': typeof AuthedTasksRoute
@@ -100,6 +107,7 @@ export interface FileRoutesByTo {
   '/deadlines': typeof AuthedDeadlinesRoute
   '/health': typeof AuthedHealthRoute
   '/inbox': typeof AuthedInboxRoute
+  '/productivity': typeof AuthedProductivityRoute
   '/projects': typeof AuthedProjectsRoute
   '/settings': typeof AuthedSettingsRoute
   '/tasks': typeof AuthedTasksRoute
@@ -115,6 +123,7 @@ export interface FileRoutesById {
   '/_authed/deadlines': typeof AuthedDeadlinesRoute
   '/_authed/health': typeof AuthedHealthRoute
   '/_authed/inbox': typeof AuthedInboxRoute
+  '/_authed/productivity': typeof AuthedProductivityRoute
   '/_authed/projects': typeof AuthedProjectsRoute
   '/_authed/settings': typeof AuthedSettingsRoute
   '/_authed/tasks': typeof AuthedTasksRoute
@@ -131,6 +140,7 @@ export interface FileRouteTypes {
     | '/deadlines'
     | '/health'
     | '/inbox'
+    | '/productivity'
     | '/projects'
     | '/settings'
     | '/tasks'
@@ -143,6 +153,7 @@ export interface FileRouteTypes {
     | '/deadlines'
     | '/health'
     | '/inbox'
+    | '/productivity'
     | '/projects'
     | '/settings'
     | '/tasks'
@@ -157,6 +168,7 @@ export interface FileRouteTypes {
     | '/_authed/deadlines'
     | '/_authed/health'
     | '/_authed/inbox'
+    | '/_authed/productivity'
     | '/_authed/projects'
     | '/_authed/settings'
     | '/_authed/tasks'
@@ -216,6 +228,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AuthedInboxRouteImport
       parentRoute: typeof AuthedRoute
     }
+    '/_authed/productivity': {
+      id: '/_authed/productivity'
+      path: '/productivity'
+      fullPath: '/productivity'
+      preLoaderRoute: typeof AuthedProductivityRouteImport
+      parentRoute: typeof AuthedRoute
+    }
     '/_authed/projects': {
       id: '/_authed/projects'
       path: '/projects'
@@ -265,6 +284,7 @@ interface AuthedRouteChildren {
   AuthedDeadlinesRoute: typeof AuthedDeadlinesRoute
   AuthedHealthRoute: typeof AuthedHealthRoute
   AuthedInboxRoute: typeof AuthedInboxRoute
+  AuthedProductivityRoute: typeof AuthedProductivityRoute
   AuthedProjectsRoute: typeof AuthedProjectsRoute
   AuthedSettingsRoute: typeof AuthedSettingsRoute
   AuthedTasksRoute: typeof AuthedTasksRoute
@@ -277,6 +297,7 @@ const AuthedRouteChildren: AuthedRouteChildren = {
   AuthedDeadlinesRoute: AuthedDeadlinesRoute,
   AuthedHealthRoute: AuthedHealthRoute,
   AuthedInboxRoute: AuthedInboxRoute,
+  AuthedProductivityRoute: AuthedProductivityRoute,
   AuthedProjectsRoute: AuthedProjectsRoute,
   AuthedSettingsRoute: AuthedSettingsRoute,
   AuthedTasksRoute: AuthedTasksRoute,

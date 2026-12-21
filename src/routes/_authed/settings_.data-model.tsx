@@ -99,7 +99,7 @@ function Flow({ byName }: { byName: Map<string, Table> }) {
 				"task_due_changes",
 				"task_status_changes",
 			],
-			pages: "Overview · Projects · Tasks · Inbox",
+			pages: "Productivity · Projects · Tasks · Inbox",
 		},
 		{
 			source: "Polar AccessLink",

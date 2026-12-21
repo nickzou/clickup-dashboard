@@ -1,9 +1,9 @@
 import {
 	CalendarClock,
 	FolderKanban,
+	Gauge,
 	HeartPulse,
 	Inbox,
-	LayoutDashboard,
 	ListChecks,
 	type LucideIcon,
 	Settings,
@@ -12,7 +12,7 @@ import {
 
 export type NavItem = {
 	to:
-		| "/"
+		| "/productivity"
 		| "/inbox"
 		| "/throughput"
 		| "/deadlines"
@@ -25,7 +25,7 @@ export type NavItem = {
 };
 
 export const navItems: NavItem[] = [
-	{ to: "/", label: "Overview", icon: LayoutDashboard },
+	{ to: "/productivity", label: "Productivity", icon: Gauge },
 	{ to: "/inbox", label: "Inbox", icon: Inbox },
 	{ to: "/throughput", label: "Throughput", icon: TrendingUp },
 	{ to: "/deadlines", label: "Deadlines", icon: CalendarClock },
