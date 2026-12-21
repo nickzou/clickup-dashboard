@@ -151,7 +151,11 @@ function ProductivityPage() {
 						</CardDescription>
 					</CardHeader>
 					<CardContent>
-						<OutcomeBreakdown counts={data.outcomes} />
+						<OutcomeBreakdown
+							counts={data.outcomes}
+							tasks={data.outcomeTasks}
+							when={search.range === "today" ? "today" : `over ${over}`}
+						/>
 					</CardContent>
 				</Card>
 			</div>

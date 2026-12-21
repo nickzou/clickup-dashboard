@@ -264,6 +264,19 @@ export function getOverviewStats(
 		notDone: 0,
 		excluded: 0,
 	};
+	// And the tasks behind each count, for the Outcomes card's breakdown. A
+	// task put off twice in the range is listed twice, like it's counted.
+	const outcomeTasks: Record<
+		keyof typeof outcomes,
+		{ id: string; name: string }[]
+	> = {
+		completed: [],
+		partial: [],
+		bonus: [],
+		putOff: [],
+		notDone: [],
+		excluded: [],
+	};
 	// Finished tasks per day by outcome, for the stacked Completions chart.
 	const perDayOutcome = new Map<string, OutcomeCounts>();
 	// And the tasks themselves, for the chart's tooltip.
@@ -279,7 +292,10 @@ export function getOverviewStats(
 		const key = completionDay(c.markedAt, c.due, tz);
 		const inRange = key >= from && key <= to;
 		if (outcome === "excluded") {
-			if (inRange) outcomes.excluded++;
+			if (inRange) {
+				outcomes.excluded++;
+				outcomeTasks.excluded.push({ id: c.id, name: c.name });
+			}
 			continue;
 		}
 		// On the plan: due that day as it began, or underway (started, due
@@ -301,6 +317,7 @@ export function getOverviewStats(
 		const shown = bonus ? "bonus" : outcome;
 		if (inRange) {
 			outcomes[shown]++;
+			outcomeTasks[shown].push({ id: c.id, name: c.name });
 			const task = { id: c.id, name: c.name, outcome };
 			if (onPlan) {
 				resolvedInRange++;
@@ -338,6 +355,7 @@ export function getOverviewStats(
 		if (onPlan && p.day >= prevFrom && p.day <= prevTo) resolvedPrev++;
 		if (p.day < from || p.day > to) continue;
 		outcomes.putOff++;
+		outcomeTasks.putOff.push({ id: p.id, name: p.name });
 		if (onPlan) {
 			resolvedInRange++;
 			countBase(p.day);
@@ -662,6 +680,7 @@ export function getOverviewStats(
 		},
 		series,
 		outcomes,
+		outcomeTasks,
 		heatmap,
 		bySpace,
 		overdueTasks: overdueList,
